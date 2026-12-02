@@ -76,13 +76,8 @@ export function stats(arr: number[]): LatencyStats {
   };
 }
 
-/** One round-trip. Uses Resource Timing (server sends Timing-Allow-Origin) so DNS/TLS/queueing in the browser is excluded. */
-export async function ping(base = CF, signal?: AbortSignal): Promise<number> {
-  const url = `${base}/__down?bytes=0&r=${rnd()}`;
-  const t0 = now();
-  const res = await fetch(url, { cache: 'no-store', signal });
-  await res.arrayBuffer();
-  const wall = now() - t0;
+/** Network round-trip of a finished request: Resource Timing minus the server's own processing time. */
+export function rttOf(url: string, wall: number): number {
   const e = performance.getEntriesByName(url).pop() as PerformanceResourceTiming | undefined;
   let rtt = wall;
   if (e && e.responseStart > 0 && e.requestStart > 0) rtt = e.responseStart - e.requestStart;
@@ -93,6 +88,15 @@ export async function ping(base = CF, signal?: AbortSignal): Promise<number> {
   const srv = req ?? (st ?? []).filter((x) => /^cfSpeed/i.test(x.name)).reduce((s, x) => s + x.duration, 0);
   if (srv > 0 && rtt - srv > 0.5) rtt -= srv;
   return Math.max(0.1, rtt);
+}
+
+/** One round-trip. Uses Resource Timing (server sends Timing-Allow-Origin) so DNS/TLS/queueing in the browser is excluded. */
+export async function ping(base = CF, signal?: AbortSignal): Promise<number> {
+  const url = `${base}/__down?bytes=0&r=${rnd()}`;
+  const t0 = now();
+  const res = await fetch(url, { cache: 'no-store', signal });
+  await res.arrayBuffer();
+  return rttOf(url, now() - t0);
 }
 
 export async function measureLatency(n: number, base = CF, signal?: AbortSignal, onPing?: (ms: number) => void) {
