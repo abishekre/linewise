@@ -85,7 +85,7 @@
 <section class="guided panel pad" aria-live="polite">
   <div class="row between top">
     <div>
-      <p class="eyebrow">Guided check</p>
+      <p class="label">Guided check</p>
       <h2 class="h2">{def.label}</h2>
     </div>
     <button class="btn ghost sm" onclick={phase === 'running' ? cancel : onclose} aria-label="Close guided check"><Icon name="x" size={16} /> {phase === 'running' ? 'Cancel' : 'Close'}</button>
