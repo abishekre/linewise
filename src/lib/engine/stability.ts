@@ -49,8 +49,6 @@ export async function probeOnce(base: string, timeoutMs: number, signal: AbortSi
     return ms;
   } catch {
     return signal.aborted ? 'skip' : null;
-  } finally {
-    if (!sig.aborted) (sig as any)._done = true;
   }
 }
 
@@ -72,7 +70,10 @@ export function runStability(o: StabilityRunOpts): Promise<void> {
     let next = t0;
     const pending = new Set<Promise<unknown>>();
 
+    let ended = false;
     const finish = async () => {
+      if (ended) return;
+      ended = true;
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVis);
       await Promise.race([Promise.allSettled([...pending]), new Promise((r) => setTimeout(r, timeout + 100))]);
@@ -80,6 +81,7 @@ export function runStability(o: StabilityRunOpts): Promise<void> {
     };
 
     const fire = () => {
+      if (ended) return;
       const now = performance.now();
       if (hiddenAt == null) active += now - lastTick;
       lastTick = now;
