@@ -44,41 +44,73 @@
     });
   }
   const pct = (v: number | null) => (v == null ? '—' : `${Math.round(v * 100)}%`);
+  // Every saved test, newest first: the list leads the screen.
+  const all = $derived(app.history.filter((h) => h.source !== 'quick'));
+  let showAll = $state(false);
+  const listed = $derived(showAll ? all : all.slice(0, 8));
+  const shortIsp = (n?: string) => (n ? n.replace(/\b(broad ?band|internet|infocomm|communications?|telecom(munications)?|networks?|services?|limited|ltd|pvt|private)\b/gi, '').replace(/\s+/g, ' ').trim().split(' ').slice(0, 2).join(' ') : '');
 </script>
 
 <header class="stack gap-1">
-  <p class="eyebrow">ISP check</p>
-  <h1 class="h1">Should you switch internet provider?</h1>
-  <p class="lede">One test proves nothing. Every test you run is saved here (on this device only) and judged against what you pay for, across different times of day.</p>
+  <h1 class="h1">History</h1>
+  <p class="lede">Every test you run is kept on this device. Add what you pay for to see whether your provider delivers it.</p>
 </header>
 
+{#if all.length}
+  <section class="tests">
+    <h2 class="label">Your tests</h2>
+    <table class="log">
+      <thead><tr><th>When</th><th class="r">Down</th><th class="r">Up</th><th class="r">Latency</th><th class="r hide">Under load</th><th><span class="sr">Delete</span></th></tr></thead>
+      <tbody>
+        {#each listed as t (t.id)}
+          <tr>
+            <td>
+              <span class="when">{new Date(t.at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span>
+              <span class="small muted sub">{connName[t.conn]}{t.isp ? ` · ${shortIsp(t.isp)}` : ''}{t.label ? ` · ${t.label}` : ''}</span>
+            </td>
+            <td class="r num">{fmtMbps(t.down)}</td>
+            <td class="r num">{fmtMbps(t.up)}</td>
+            <td class="r num">{Math.round(t.idle)}<span class="u"> ms</span></td>
+            <td class="r num hide">{t.loadedDown != null ? `+${Math.max(0, Math.round(t.loadedDown - t.idle))}` : '—'}<span class="u"> ms</span></td>
+            <td class="r"><button class="del" onclick={() => removeRecord(t.id)} aria-label="Delete test from {new Date(t.at).toLocaleString()}"><Icon name="trash" size={15} /></button></td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+    {#if all.length > 8}<button class="linkbtn small" onclick={() => (showAll = !showAll)}>{showAll ? 'Show fewer' : `Show all ${all.length} tests`}</button>{/if}
+    <p class="small muted">Speeds in Mbps.</p>
+  </section>
+
+  <section class="report">
+    <h2 class="h2">Is your provider delivering?</h2>
+    {#if left > 0}<p class="small muted">Judged on {tests.length} {tests.length === 1 ? 'test' : 'tests'} on {app.plan.isp || 'this line'}; {left} on mobile data or another network {left === 1 ? 'is' : 'are'} left out.</p>{/if}
 <div class="layout">
   <section class="panel pad stack gap-3 verdict" data-tone={verdictTone[rep.verdict]}>
     <div class="row between">
-      <p class="eyebrow">Verdict · {rep.n} test{rep.n === 1 ? '' : 's'}</p>
+      <p class="label">Based on {rep.n} test{rep.n === 1 ? '' : 's'} on this line</p>
       <span class="chip">Confidence: {rep.confidence}</span>
     </div>
     <p class="vtext">{rep.headline}</p>
     <ul class="reasons">{#each rep.reasons as r}<li class="small">{r}</li>{/each}</ul>
     <dl class="tiles">
-      <div><dt class="eyebrow">Of plan speed</dt><dd class="num">{pct(rep.medianPct)}</dd></div>
-      <div><dt class="eyebrow">Tests ≥ 80%</dt><dd class="num">{pct(rep.hitRate)}</dd></div>
-      <div><dt class="eyebrow">Evening slowdown</dt><dd class="num">{rep.eveningDrop == null ? '—' : `${Math.max(0, Math.round(rep.eveningDrop * 100))}%`}</dd></div>
-      <div><dt class="eyebrow">₹ per Mbps</dt><dd class="num">{rep.costPerMbps == null ? '—' : rep.costPerMbps.toFixed(1)}</dd></div>
+      <div><dt class="label">Of plan speed</dt><dd class="num">{pct(rep.medianPct)}</dd></div>
+      <div><dt class="label">Tests ≥ 80%</dt><dd class="num">{pct(rep.hitRate)}</dd></div>
+      <div><dt class="label">Evening slowdown</dt><dd class="num">{rep.eveningDrop == null ? '—' : `${Math.max(0, Math.round(rep.eveningDrop * 100))}%`}</dd></div>
+      <div><dt class="label">₹ per Mbps</dt><dd class="num">{rep.costPerMbps == null ? '—' : rep.costPerMbps.toFixed(1)}</dd></div>
     </dl>
     {#if rep.n > 0 && app.plan.down}
       <div class="row complain">
         <button class="btn" class:primary={['complain', 'switch', 'congested'].includes(rep.verdict)} onclick={copyComplaint}>
           <Icon name={copiedC ? 'check' : 'copy'} size={16} /> {copiedC ? 'Copied' : 'Copy a complaint for your ISP'}
         </button>
-        <button class="btn ghost sm" onclick={() => (previewC = !previewC)} aria-expanded={previewC}>{previewC ? 'Hide' : 'Preview'}</button>
+        <button class="btn ghost sm" onclick={() => (previewC = !previewC)} aria-expanded={previewC}>{previewC ? 'Hide text' : 'Read it first'}</button>
       </div>
       {#if previewC}<pre class="cpreview fade-in">{complaint}</pre>{/if}
     {/if}
   </section>
 
-  <section class="panel pad stack gap-2">
-    <h2 class="h3">What you pay for</h2>
+  <section class="stack gap-2 planform">
+    <h3 class="h3">What you pay for</h3>
     <div class="plan">
       <label class="field wide"><span>Provider</span><input class="input" bind:value={app.plan.isp} onchange={save} placeholder={app.meta?.isp ?? 'e.g. JioFiber'} /></label>
       <label class="field"><span>Download (Mbps)</span><input class="input num" type="number" inputmode="numeric" bind:value={app.plan.down} onchange={save} placeholder="100" /></label>
@@ -90,16 +122,16 @@
       <ol class="small muted">
         <li>Test at least once with a <b>cable</b> or right next to the router. That isolates the ISP from your Wi-Fi.</li>
         <li>Test in the <b>evening (7–11 pm)</b> and at a quiet time. Congestion shows up as the difference.</li>
-        <li>If it stays low, contact support with the "Copy summary" text from the Test tab.</li>
+        <li>If it stays low, send your provider the complaint text above. It lists every measurement.</li>
       </ol>
     </div>
   </section>
 </div>
 
-{#if chron.length}
+  {#if chron.length}
   <div class="charts">
-    <section class="panel pad">
-      <div class="row between"><h2 class="h3">Download over time</h2>{#if app.plan.down}<span class="small muted"><i class="refkey"></i> Plan speed</span>{/if}</div>
+    <section class="dsec">
+      <div class="row between"><h3 class="h3">Download over time</h3>{#if app.plan.down}<span class="small muted"><i class="refkey"></i> Plan speed</span>{/if}</div>
       <div class="histwrap" bind:clientWidth={W}>
       <svg viewBox="0 0 {W} {H}" width={W} height={H} class="hist" role="img" aria-label="Download speed history, {chron.length} tests">
         {#each [0, 0.25, 0.5, 0.75, 1] as f}
@@ -131,8 +163,8 @@
       <p class="small muted">Hollow dots: Wi-Fi or mobile tests (affected by signal). Solid: cable.</p>
     </section>
 
-    <section class="panel pad">
-      <h2 class="h3">By time of day</h2>
+    <section class="dsec">
+      <h3 class="h3">By time of day</h3>
       <p class="small muted" style="margin:4px 0 14px">Median download per 3-hour block. <span class="evekey"></span> Evening peak (6 pm–midnight).</p>
       <ul class="tod">
         {#each blocks as b}
@@ -146,43 +178,33 @@
     </section>
   </div>
 
-  <section class="panel pad">
-    <h2 class="h3">Tests on {app.plan.isp || "this line"}</h2>{#if left > 0}<p class="small muted">{left} other {left === 1 ? "test" : "tests"} (mobile data or another network) left out of this verdict.</p>{/if}
-    <table class="log">
-      <thead><tr><th>When</th><th>Over</th><th class="r">Down</th><th class="r">Up</th><th class="r">Ping</th><th class="r hide">Load +</th><th></th></tr></thead>
-      <tbody>
-        {#each tests as t (t.id)}
-          <tr>
-            <td>{new Date(t.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}{#if t.label}<span class="muted small"> · {t.label}</span>{/if}</td>
-            <td>{connName[t.conn]}</td>
-            <td class="r num">{fmtMbps(t.down)}</td>
-            <td class="r num">{fmtMbps(t.up)}</td>
-            <td class="r num">{Math.round(t.idle)}</td>
-            <td class="r num hide">{t.loadedDown != null ? `+${Math.max(0, Math.round(t.loadedDown - t.idle))}` : '—'}</td>
-            <td class="r"><button class="del" onclick={() => removeRecord(t.id)} aria-label="Delete test"><Icon name="trash" size={15} /></button></td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
+  {/if}
   </section>
 {:else}
-  <section class="panel pad empty">
+  <section class="empty">
     <p class="h3">No tests yet</p>
-    <p class="small muted">Run your first test; it'll appear here automatically.</p>
+    <p class="small muted">Run a test and it appears here, with the time, network and every number.</p>
     <a class="btn primary" href="#/test">Run a test <Icon name="arrow" size={16} /></a>
   </section>
 {/if}
 
 <style>
-  header { margin-bottom: 22px; }
-  .layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: stretch; margin-bottom: 16px; }
+  header { margin-bottom: var(--s5); }
+  .tests { display: flex; flex-direction: column; gap: var(--s2); align-items: flex-start; }
+  .tests .log { margin-top: 0; }
+  .when { display: block; }
+  .sub { display: block; margin-top: 2px; }
+  .u { color: var(--mut); font-size: 11px; }
+  .report { display: flex; flex-direction: column; gap: var(--s4); margin-top: var(--s6); padding-top: var(--s6); border-top: 1px solid var(--line); }
+  .layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--s5); align-items: start; }
+  .planform { padding-top: 2px; }
   .wide { grid-column: 1 / -1; }
   :global(.log .del) { min-width: 36px; min-height: 36px; }
   .complain { padding-top: 4px; }
   .cpreview { white-space: pre-wrap; font: 12.5px/1.55 var(--mono); color: var(--fg-2); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r2); padding: 14px; max-height: 320px; overflow: auto; }
   .histwrap { width: 100%; min-width: 0; }
   .histwrap svg { display: block; max-width: 100%; }
-  .verdict { box-shadow: inset 3px 0 0 var(--tone); }
+  .verdict { border-color: var(--line-2); }
   .verdict[data-tone='great'] { --tone: var(--st-great); }
   .verdict[data-tone='ok'] { --tone: var(--st-ok); }
   .verdict[data-tone='poor'] { --tone: var(--st-poor); }
@@ -195,7 +217,8 @@
   .plan { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .howto { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 4px; }
   .howto ol { padding-left: 18px; display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
-  .charts { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .charts { display: grid; grid-template-columns: 1.6fr 1fr; gap: var(--s6); }
+  .dsec { min-width: 0; }
   .hist { width: 100%; height: auto; display: block; margin: 10px 0 6px; overflow: visible; }
   .grid { stroke: var(--line); }
   .axis { fill: var(--mut); font: 10.5px var(--mono); }
@@ -216,12 +239,12 @@
   .v { font-size: 11px; }
   .axis2 { font-size: 9.5px; color: var(--mut); }
   .log { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13.5px; }
-  .log th { font: 500 11px/1 var(--mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--mut); text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
-  .log td { padding: 10px 6px; border-bottom: 1px solid var(--line); }
+  .log th { font: 500 12px/1 var(--sans); color: var(--mut); text-align: left; padding: 8px 6px 8px 0; border-bottom: 1px solid var(--line); }
+  .log td { padding: 10px 6px 10px 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
   .r { text-align: right !important; }
-  .del { background: none; border: 0; color: var(--mut); cursor: pointer; padding: 4px; border-radius: 6px; }
+  .del { background: none; border: 0; color: var(--faint); cursor: pointer; padding: 4px; border-radius: 6px; display: inline-grid; place-items: center; }
   .del:hover { color: var(--st-bad); }
-  .empty { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+  .empty { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; padding: var(--s5) 0; }
   @media (max-width: 1100px) { .layout, .charts { grid-template-columns: minmax(0, 1fr); } }
-  @media (max-width: 600px) { .tiles { grid-template-columns: 1fr 1fr; } .plan { grid-template-columns: 1fr 1fr; } .hide { display: none; } .log { font-size: 12.5px; } }
+  @media (max-width: 600px) { .tiles { grid-template-columns: 1fr 1fr; } .plan { grid-template-columns: 1fr 1fr; } .hide { display: none; } .log { font-size: 13px; } .u { display: none; } }
 </style>

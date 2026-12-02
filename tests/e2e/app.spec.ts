@@ -42,26 +42,32 @@ test.describe('lab', () => {
   test('full test → results → history', async ({ page }) => {
     await mockNetwork(page);
     await page.goto('/app/');
-    await expect(page.getByRole('heading', { name: /How good is this connection/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Speed test' })).toBeVisible();
     await page.getByLabel(/Data saver/).check();
     await page.getByRole('button', { name: /Start test/ }).click();
-    await expect(page.getByRole('img', { name: /Connection score: \d+ out of 100/ })).toBeVisible({ timeout: 40_000 });
-    await expect(page.getByText('In practice:')).toBeVisible();
+    // The result leads with what was measured, and says how.
+    const results = page.getByRole('definition').first();
+    await expect(page.getByLabel('Results')).toBeVisible({ timeout: 40_000 });
+    await expect(results).not.toHaveText('—');
+    await expect(page.getByText(/Measured against Cloudflare/)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'How we measure' })).toBeVisible();
+    await expect(page.getByText(/out of 100/)).toHaveCount(0);
     // Jio runs fibre and mobile on one network, so the app can't tell: it asks once, after the test.
     const q = page.getByRole('group', { name: 'Connection type' });
     await expect(q).toBeVisible();
     await q.getByRole('button', { name: /Wi-Fi/ }).click();
     await expect(q).toBeHidden();
-    await expect(page.getByRole('button', { name: /Connection: Wi-Fi, you said/ })).toBeVisible();
-    // Evidence is one tap away, not in the way.
+    await expect(page.getByRole('button', { name: /^Connection: Wi-Fi, (?!probably)/ })).toBeVisible();
+    // Details are one tap away, not in the way.
     await expect(page.getByRole('heading', { name: 'Lag under load' })).toBeHidden();
-    await page.getByRole('button', { name: /Show the evidence/ }).click();
+    await page.getByRole('button', { name: /^Details/ }).click();
     await expect(page.getByRole('heading', { name: 'Lag under load' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'What to do' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'All tips' })).toBeVisible();
 
     await page.goto('/app/#/isp');
     await page.reload();
-    await expect(page.getByText(/Verdict · 1 test/)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'History' })).toBeVisible();
+    await expect(page.getByText(/Based on 1 test/)).toBeVisible();
   });
 
   test('stability mode records probes and explains the result', async ({ page }) => {
@@ -72,9 +78,9 @@ test.describe('lab', () => {
     await expect(page.getByText('Watching your connection')).toBeVisible();
     await page.waitForTimeout(7000);
     await page.getByRole('button', { name: /^Stop/ }).click();
-    await expect(page.getByRole('img', { name: /Stability score: \d+ out of 100/ })).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByRole('heading', { name: 'How it would have felt' })).toBeVisible();
-    await expect(page.getByText('Longest stable stretch')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'How it would have felt' })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText('Longest steady stretch')).toBeVisible();
+    await expect(page.getByText(/watched · \d+ requests/)).toBeVisible();
   });
 
   test('problem buttons open a guided check', async ({ page }) => {
@@ -98,11 +104,61 @@ test.describe('lab', () => {
     await expect(page).toHaveURL(/#\/home\/devices/);
   });
 
-  test('first-run question tunes the result card', async ({ page }) => {
+  test('nothing is asked before the first test; "what matters" comes after it', async ({ page }) => {
     await mockNetwork(page);
     await page.goto('/app/');
-    await page.getByRole('button', { name: /^Gaming/ }).click();
-    await expect(page.getByText(/Tuned for/)).toContainText('Gaming');
+    await expect(page.getByRole('group', { name: 'What matters most to you?' })).toHaveCount(0);
+    await page.getByLabel(/Data saver/).check();
+    await page.getByRole('button', { name: /Start test/ }).click();
+    const ask = page.getByRole('group', { name: 'What matters most to you?' });
+    await expect(ask).toBeVisible({ timeout: 40_000 });
+    await ask.getByRole('button', { name: 'Gaming' }).click();
+    await expect(ask).toBeHidden();
+    await expect(page.getByText(/^For gaming:/)).toBeVisible();
+  });
+
+  test('explainers stay on screen on a small phone', async ({ page }) => {
+    await mockNetwork(page);
+    await page.setViewportSize({ width: 360, height: 700 });
+    await page.goto('/app/#/test/stability');
+    await page.reload();
+    await page.getByRole('button', { name: /Start watching/ }).click();
+    await page.waitForTimeout(2500);
+    for (const name of ['What is no answer?', 'What is drops?']) {
+      await page.getByRole('button', { name }).click();
+      await page.waitForTimeout(400); // let the sheet finish sliding up
+      const box = (await page.getByRole('dialog').boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(360);
+      expect(box.y + box.height).toBeLessThanOrEqual(700);
+      await page.getByRole('button', { name: 'Got it' }).click();
+    }
+    await page.getByRole('button', { name: /^Stop/ }).click();
+  });
+
+  test('no floating button covers the page', async ({ page }) => {
+    await mockNetwork(page);
+    await page.setViewportSize({ width: 360, height: 700 });
+    await page.goto('/app/');
+    await page.mouse.wheel(0, 2000);
+    await page.waitForTimeout(400);
+    const fixed = await page.evaluate(() =>
+      [...document.querySelectorAll('body *')].filter((el) => getComputedStyle(el).position === 'fixed' && (el as HTMLElement).offsetHeight > 0 && !el.closest('nav') && !el.closest('aside')).length,
+    );
+    expect(fixed).toBe(0);
+  });
+
+  test('tools live under More, and old links still work', async ({ page }) => {
+    await mockNetwork(page);
+    await page.goto('/app/#/more');
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'How we measure' })).toBeVisible();
+    await page.goto('/app/#/tools');
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Toolbox' })).toBeVisible();
+    await page.goto('/app/#/plan');
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Plan advisor' })).toBeVisible();
   });
 
   test('plan advisor recommends a tier from a preset', async ({ page }) => {
@@ -116,6 +172,9 @@ test.describe('lab', () => {
   test('Wi-Fi doctor explains the Windows location block', async ({ page }) => {
     await mockNetwork(page);
     await page.goto('/app/#/home/wifi');
+    // Phones open on their own form; the command path is one tap away.
+    const toCmd = page.getByRole('button', { name: /Show the command/ });
+    if (await toCmd.isVisible()) await toCmd.click();
     await page.getByRole('radiogroup', { name: 'Operating system' }).getByRole('radio', { name: 'Windows' }).click();
     await page.getByLabel('Command output').fill('Network shell commands need location permission to access WLAN information.');
     await page.getByRole('button', { name: 'Diagnose' }).click();
@@ -132,7 +191,7 @@ test.describe('lab', () => {
     await page.waitForTimeout(500);
     await context.setOffline(true);
     await page.reload();
-    await expect(page.getByRole('heading', { name: /How good is this connection/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Speed test' })).toBeVisible();
     await expect(page.getByText("You're offline.")).toBeVisible();
   });
 });

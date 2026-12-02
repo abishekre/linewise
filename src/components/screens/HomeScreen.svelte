@@ -30,23 +30,25 @@
   }
 
   const initial = (typeof location !== 'undefined' ? location.hash.split('/')[2] : '') as 'wifi' | 'devices' | 'rooms';
-  let tab = $state<'wifi' | 'devices' | 'rooms'>(['wifi', 'devices', 'rooms'].includes(initial) ? initial : 'wifi');
+  // Phones can't read Wi-Fi details or list devices, but they can walk the house: rooms first there.
+  let tab = $state<'wifi' | 'devices' | 'rooms'>(['wifi', 'devices', 'rooms'].includes(initial) ? initial : isPhone ? 'rooms' : 'wifi');
+  const TABS = isPhone
+    ? [{ value: 'rooms' as const, label: 'Rooms' }, { value: 'wifi' as const, label: 'Wi-Fi' }, { value: 'devices' as const, label: 'Devices' }]
+    : [{ value: 'wifi' as const, label: 'Wi-Fi' }, { value: 'devices' as const, label: 'Devices' }, { value: 'rooms' as const, label: 'Rooms' }];
   $effect(() => {
     history.replaceState(null, '', `#/home/${tab}`);
   });
 </script>
 
 <header class="stack gap-1">
-  <p class="eyebrow">Home network</p>
-  <h1 class="h1">Your Wi-Fi, your router, your devices</h1>
-  <p class="lede">Browsers aren't allowed to look inside your home network, so this works with a copy-paste: run one read-only command, paste the result, and get a diagnosis. Nothing leaves your device.</p>
+  <h1 class="h1">Home network</h1>
+  <p class="lede">{isPhone ? 'Find the weak rooms, compare Wi-Fi with mobile data, and check your signal.' : 'Your Wi-Fi signal, the devices on your network, and the weak rooms. Everything is read in your browser; nothing is uploaded.'}</p>
 </header>
 
 {#if !isPhone}
   <section class="panel pad oneshot">
     <div class="stack gap-1">
-      <p class="eyebrow">Quickest way</p>
-      <h2 class="h3">Check Wi-Fi and every device in one go</h2>
+      <h2 class="h2">Check Wi-Fi and every device in one go</h2>
       <p class="small muted">One read-only command collects both and copies the result. Then press the button below (or paste anywhere on this page).</p>
     </div>
     <div class="row osrow">
@@ -61,7 +63,7 @@
 {/if}
 
 <div class="tabs">
-  <Segmented label="Home network section" bind:value={tab} options={[{ value: 'wifi', label: 'Wi-Fi doctor' }, { value: 'devices', label: 'Devices & router' }, { value: 'rooms', label: 'Rooms & compare' }]} />
+  <Segmented label="Home network section" bind:value={tab} options={TABS} />
 </div>
 
 {#key tab}
@@ -74,5 +76,6 @@
   header { margin-bottom: 22px; }
   .oneshot { display: flex; flex-direction: column; gap: 14px; margin-bottom: 22px; }
   .osrow { max-width: 360px; }
-  .tabs { max-width: 520px; margin-bottom: 18px; }
+  .tabs { max-width: 420px; margin-bottom: var(--s5); }
+  @media (max-width: 860px) { .tabs { max-width: none; } }
 </style>

@@ -44,18 +44,17 @@
 </script>
 
 <header class="stack gap-1">
-  <p class="eyebrow">Plan advisor</p>
-  <h1 class="h1">How much speed do you actually need?</h1>
-  <p class="lede">Add what's in your home and what each thing usually does. We work out the busiest evening hour, add headroom so it never feels saturated, and round up to a plan you can actually buy.</p>
+  <h1 class="h1">Plan advisor</h1>
+  <p class="lede">Add what's in your home. We size the busiest evening hour, add headroom, and round up to a plan you can buy.</p>
 </header>
 
-<div class="presets stagger" role="list">
-  {#each Object.entries(PROFILE_PRESETS) as [k, p]}
-    <button class="preset" class:on={app.profile === k && app.devices.length > 0} onclick={() => preset(k)} role="listitem">
-      <span class="h3">{p.label}</span>
-      <span class="small muted">{p.blurb}</span>
-    </button>
-  {/each}
+<div class="presetrow">
+  <span class="label">Start from a typical home</span>
+  <div class="presets" role="list">
+    {#each Object.entries(PROFILE_PRESETS) as [k, p]}
+      <button class="preset" class:on={app.profile === k && app.devices.length > 0} onclick={() => preset(k)} role="listitem" title={p.blurb}>{p.label}</button>
+    {/each}
+  </div>
 </div>
 
 <div class="layout">
@@ -89,7 +88,7 @@
       </ul>
     {/if}
 
-    <p class="eyebrow" style="margin-top:22px">Add</p>
+    <p class="label" style="margin-top:22px">Add a device</p>
     <div class="adds">
       {#each Object.values(DEVICE_TYPES) as t}
         <button class="chip addc" onclick={() => add(t.key)}><Icon name={t.icon} size={14} /> {t.label}</button>
@@ -99,14 +98,14 @@
 
   <aside class="side">
     <section class="panel pad rec">
-      <p class="eyebrow">Recommended plan</p>
+      <p class="label">Recommended plan</p>
       {#if a.totalDevices}
         <div class="big">
           <span class="num v">{a.recDown}</span><span class="u num">Mbps down</span>
         </div>
         <p class="num upl">{a.recUp} Mbps upload or more</p>
       {:else}
-        <p class="recempty">Pick a household above, or add your devices. Your plan size appears here.</p>
+        <p class="recempty">Pick a typical home above, or add your devices. Your plan size appears here.</p>
       {/if}
       {#if a.totalDevices}
         <div class="facts">
@@ -150,16 +149,17 @@
 </div>
 
 <style>
-  header { margin-bottom: 24px; }
-  .presets { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 18px; }
+  header { margin-bottom: var(--s5); }
+  .presetrow { display: flex; flex-direction: column; gap: 8px; margin-bottom: var(--s5); }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; }
   .preset {
-    appearance: none; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 4px;
-    padding: 14px; border-radius: var(--r2); background: var(--bg-2); border: 1px solid var(--line);
-    transition: border-color 150ms ease, transform 160ms var(--ease-out);
+    appearance: none; cursor: pointer; min-height: 36px; padding: 0 14px; border-radius: 999px;
+    background: none; border: 1px solid var(--line-2); color: var(--fg-2); font: 500 13.5px/1 var(--sans);
+    transition: border-color 150ms ease, color 150ms ease, transform 160ms var(--ease-out);
   }
-  .preset:active { transform: scale(0.98); }
-  .preset.on { border-color: var(--fg-2); }
-  @media (hover: hover) and (pointer: fine) { .preset:hover { border-color: var(--line-2); } }
+  .preset:active { transform: scale(0.97); }
+  .preset.on { border-color: var(--fg); color: var(--fg); }
+  @media (hover: hover) and (pointer: fine) { .preset:hover { border-color: var(--faint); color: var(--fg); } }
   .recempty { margin-top: 12px; color: var(--fg-2); max-width: 32ch; }
   .layout { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; align-items: start; }
   .side { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 24px; }
@@ -168,12 +168,12 @@
   .devs li { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
   .ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--bg-3); color: var(--fg-2); }
   .what { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .what .select { height: 32px; font-size: 13px; max-width: 280px; }
+  .what .select { height: 36px; font-size: 13px; max-width: 280px; }
   .stepper { display: flex; align-items: center; gap: 2px; border: 1px solid var(--line); border-radius: 10px; padding: 2px; }
-  .stepper .btn { width: 30px; padding: 0; }
+  .stepper .btn { width: 36px; padding: 0; }
   .stepper .num { min-width: 24px; text-align: center; }
   .adds { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-  .addc { cursor: pointer; background: transparent; height: 32px; padding: 0 12px; transition: border-color 150ms ease, transform 160ms var(--ease-out); }
+  .addc { cursor: pointer; background: transparent; height: 36px; padding: 0 12px; transition: border-color 150ms ease, transform 160ms var(--ease-out); }
   .addc:active { transform: scale(0.96); }
   @media (hover: hover) and (pointer: fine) { .addc:hover { border-color: var(--fg-2); color: var(--fg); } }
   .rec .big { display: flex; align-items: baseline; gap: 10px; margin-top: 10px; }
@@ -195,6 +195,6 @@
   .track { height: 6px; background: var(--bg-3); border-radius: 3px; overflow: hidden; }
   .track i { display: block; height: 100%; background: var(--down); border-radius: 0 3px 3px 0; transform-origin: left; transition: transform 300ms var(--ease-out); }
   .bars .num { text-align: right; }
-  @media (max-width: 1100px) { .presets { grid-template-columns: repeat(3, 1fr); } .layout { grid-template-columns: minmax(0, 1fr); } .side { position: static; } }
-  @media (max-width: 600px) { .presets { grid-template-columns: 1fr 1fr; } .preset:last-child:nth-child(odd) { grid-column: 1 / -1; } .rec .v { font-size: 60px; } .bars li { grid-template-columns: 1fr 60px 40px; } }
+  @media (max-width: 1100px) { .layout { grid-template-columns: minmax(0, 1fr); } .side { position: static; } }
+  @media (max-width: 600px) { .rec .v { font-size: 60px; } .bars li { grid-template-columns: 1fr 60px 40px; } }
 </style>

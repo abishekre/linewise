@@ -3,7 +3,8 @@
 A network Swiss Army knife. It does what fast.com does, plus the part that explains *why* your internet feels the way it does.
 
 - **Test:** download and upload speed, ping, jitter and **lag under load** (bufferbloat, graded A+–F). You get a plain-English verdict for gaming, video calls, 4K, uploads and browsing, then a "what to do" list.
-- **Score and guided checks:** every test ends in a score out of 100 and one sentence, tuned to what you use the internet for (asked once). Buttons like *Calls freeze* or *Games lag* run the right tests and answer that problem.
+- **Measured numbers, shown with their method:** every result leads with download, upload, latency and lag under load, plus the server city, test length, connections and data used. The chart shades the uncounted warm-up and marks the reported average, and the app says when a reading is rough (speed swung a lot, or the upload was very short).
+- **Simple by default, everything one tap away:** a one-line verdict and the single most useful fix; *Details* opens every chart and number (or turn on *Always show details* in More). Buttons like *Calls freeze* or *Games lag* run the right tests and answer that problem.
 - **Stability mode:** probes every 500 ms for 1, 5 or 30 minutes (or until stopped) and finds drops, lost requests and lag spikes, the things a 12-second speed test misses.
 - **Plan advisor:** add your devices and what they do. It works out busiest-hour demand, adds headroom and rounds up to a plan tier you can actually buy (Indian tiers, ₹).
 - **Home network:**
@@ -11,7 +12,7 @@ A network Swiss Army knife. It does what fast.com does, plus the part that expla
   - **One paste for everything:** a single read-only command collects Wi-Fi details and the device list and copies them; paste anywhere in the app.
   - **Devices & router:** paste `arp -a` and it identifies the router maker (JioFiber, Airtel, ONT vendors, TP-Link…), each device's maker (IEEE OUI), the best band for each device, a device-count vs comfortable-limit gauge, and router-specific steps.
   - **Rooms & compare:** a room-by-room survey to find dead zones, and Wi-Fi vs mobile data vs cable side by side.
-- **ISP check:** a ready-to-send complaint with your measurements, history, % of plan speed, evening congestion, ₹ per Mbps, and a "should I switch?" verdict with confidence. It won't give a verdict on fewer than three tests.
+- **History and ISP check:** every test you ran, then a ready-to-send complaint with your measurements, history, % of plan speed, evening congestion, ₹ per Mbps, and a "should I switch?" verdict with confidence. It won't give a verdict on fewer than three tests.
 - **Toolbox:** latency to 12 cloud regions, "is it me or them?" checks for popular services, DNS lookup comparing Cloudflare and Google, your IP/ISP/IPv6/VPN hints, and data export/import.
 
 There are no accounts. History stays in the browser (IndexedDB).
@@ -32,8 +33,8 @@ npm install
 npm run dev        # http://localhost:4321  (lite at /, lab at /app/)
 npm run build      # also generates /public/oui and /public/vendor/ndt7, then checks the lite budget
 npm run preview
-npm test           # 68 unit tests: parsers, grading, score, stability, guided checks, advisor, ISP verdict, insights
-npm run e2e        # 20 Playwright tests (desktop + mobile) using your installed Chrome
+npm test           # 72 unit tests: parsers, grading, speed spread, stability, guided checks, advisor, ISP verdict, insights
+npm run e2e        # 26 Playwright tests (desktop + mobile) using your installed Chrome
 ```
 
 ## Deploy (free): Cloudflare Pages

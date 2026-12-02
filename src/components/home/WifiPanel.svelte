@@ -10,7 +10,8 @@
 
   type Os = 'windows' | 'macos' | 'linux' | 'phone';
   const g = typeof window !== 'undefined' ? guessOs() : 'windows';
-  let os = $state<Os>(g === 'android' || g === 'ios' ? 'phone' : g);
+  const onPhone = g === 'android' || g === 'ios';
+  let os = $state<Os>(onPhone ? 'phone' : g);
   let text = $state('');
   let blocker = $state<string | null>(null);
   let failed = $state(false);
@@ -60,15 +61,12 @@
 
 <div class="grid">
   <section class="panel pad stack gap-3">
-    <div class="stack gap-1">
-      <h2 class="h2">1 · Run this on the device you want to check</h2>
-      <p class="small muted">Read-only. It prints what your computer already knows about the Wi-Fi around it.</p>
-    </div>
-    <Segmented label="Operating system" bind:value={os} options={[{ value: 'windows', label: 'Windows' }, { value: 'macos', label: 'macOS' }, { value: 'linux', label: 'Linux' }, { value: 'phone', label: 'Phone' }]} />
-
     {#if os === 'phone'}
+      <div class="stack gap-1">
+        <h2 class="h2">Your phone's Wi-Fi</h2>
+        <p class="small muted">Phones don't let websites read Wi-Fi details, so copy what your phone shows. On Android: Settings → Wi-Fi → tap your network. On iPhone, only the bars are shown.</p>
+      </div>
       <div class="stack gap-2">
-        <p class="small">Phones don't let any website or command read Wi-Fi details. On <b>Android</b>: Settings → Wi-Fi → tap your network (sometimes under "Advanced") to see frequency, signal and link speed. On <b>iPhone</b>, only the bars at the top are available.</p>
         <div class="manual">
           <label class="field"><span>Band</span>
             <select class="select" bind:value={mBand}><option value="2.4">2.4 GHz</option><option value="5">5 GHz</option></select>
@@ -78,12 +76,18 @@
           </label>
           <label class="field"><span>Link speed (Mbps, optional)</span><input class="input num" type="number" inputmode="numeric" bind:value={mSpeed} placeholder="e.g. 433" /></label>
         </div>
-        <button class="btn primary" onclick={saveManual}>Diagnose</button>
+        <div class="row"><button class="btn primary" onclick={saveManual}>Check my signal</button></div>
+        <button class="linkbtn small" onclick={() => (os = g === 'android' || g === 'ios' ? 'windows' : g)}>Checking a laptop or PC instead? Show the command</button>
       </div>
     {:else}
+      <div class="stack gap-1">
+        <h2 class="h2">Run this on the computer you want to check</h2>
+        <p class="small muted">Read-only. It prints what your computer already knows about the Wi-Fi around it.</p>
+      </div>
+      <Segmented label="Operating system" bind:value={os} options={[{ value: 'windows', label: 'Windows' }, { value: 'macos', label: 'macOS' }, { value: 'linux', label: 'Linux' }, { value: 'phone', label: 'Phone' }]} />
       <CopyCommand cmd={WIFI_COMMANDS[os]} hint={os === 'windows' ? 'Open PowerShell (Win + X → Terminal), paste, press Enter. Windows 11 may ask you to turn on Location first; we explain if so.' : os === 'macos' ? 'Open Terminal (⌘ Space → "Terminal"), paste, press Enter. Takes a few seconds.' : 'Needs NetworkManager (most desktop distros).'} />
       <div class="stack gap-2">
-        <h2 class="h2">2 · Paste the output</h2>
+        <h3 class="h3">Then paste what it printed</h3>
         <textarea class="textarea" bind:value={text} placeholder="Paste everything the command printed…" spellcheck="false" aria-label="Command output"></textarea>
         <div class="row">
           <button class="btn primary" onclick={analyse} disabled={!text.trim()}>Diagnose</button>
@@ -102,7 +106,7 @@
       <div class="panel pad stack gap-3 fade-in">
         <div class="row between">
           <div>
-            <p class="eyebrow">Connected to</p>
+            <p class="label">Connected to</p>
             <p class="h2" style="margin-top:4px">{link.ssid || 'Your network'}</p>
           </div>
           <Grade level={q.level} label={q.label} />
@@ -153,15 +157,7 @@
       </div>
     {/if}
 
-    {#if !link && !advice.length}
-      <div class="panel pad empty">
-        <Icon name="wifi" size={28} />
-        <p class="h3">Paste the command output to see your signal, band, channel and neighbours.</p>
-        <p class="small muted">What you'll learn: whether Wi-Fi or your ISP is the bottleneck, which band and channel to use, and whether a mesh or extender would help.</p>
-      </div>
-    {/if}
-
-    <div class="panel pad stack gap-2">
+    <div class="stack gap-2 explainer">
       <h2 class="h2">2.4 GHz or 5 GHz?</h2>
       <div class="bands">
         <div><p class="h3">2.4 GHz</p><p class="small muted">Reaches further and through walls, but slower and crowded (only 3 clean channels). Best for smart plugs, cameras, speakers and far-away rooms.</p></div>
@@ -190,7 +186,7 @@
   .cbar i { display: block; width: 100%; height: 100%; background: var(--faint); transform-origin: bottom; transition: transform 300ms var(--ease-out); border-radius: 4px 4px 0 0; }
   .cbars li.cur .cbar { box-shadow: inset 0 0 0 2px var(--fg); }
   .cbars li.best .cbar i { background: var(--down); }
-  .empty { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; color: var(--fg-2); }
+  .explainer { padding: 4px 2px; }
   .bands { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
   .bands .h3 { margin-bottom: 4px; }
   @media (max-width: 1100px) { .grid { grid-template-columns: minmax(0, 1fr); } }

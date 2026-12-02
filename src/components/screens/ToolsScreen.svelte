@@ -3,7 +3,7 @@
   import { REGIONS, SERVICES, DNS_TYPES, dohLookup, pingUrl, reach, type DnsAnswer } from '../../lib/engine/probes';
   import { deviceInfo, netInfo } from '../../lib/engine/meta';
   import { refreshMeta } from '../../lib/runner.svelte';
-  import { app, exportData, importData, resetAll } from '../../lib/store.svelte';
+  import { app } from '../../lib/store.svelte';
 
   // ---- regions
   let regions = $state<Record<string, { min: number; median: number } | null | 'run'>>({});
@@ -50,31 +50,13 @@
     }
   }
 
-  // ---- data
-  let fileInput: HTMLInputElement;
-  let msg = $state('');
-  function download() {
-    const blob = new Blob([exportData()], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `linewise-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  }
-  async function upload(e: Event) {
-    const f = (e.target as HTMLInputElement).files?.[0];
-    if (!f) return;
-    try { importData(await f.text()); msg = 'Imported.'; } catch (err) { msg = (err as Error).message; }
-  }
-  let confirmReset = $state(false);
-
   const ni = typeof window !== 'undefined' ? netInfo() : null;
   const dev = typeof window !== 'undefined' ? deviceInfo() : null;
 </script>
 
 <header class="stack gap-1">
-  <p class="eyebrow">Toolbox</p>
-  <h1 class="h1">Everything else worth knowing</h1>
+  <h1 class="h1">Toolbox</h1>
+  <p class="lede">Latency to the world, whether services answer, DNS, and everything your browser can see about this connection.</p>
 </header>
 
 <div class="grid">
@@ -157,28 +139,6 @@
     </div>
   </section>
 
-  <section class="stack gap-3">
-    <div class="panel pad stack gap-2">
-      <h2 class="h2">What a website can't see</h2>
-      <p class="small muted">To keep everyone safe, browsers block websites from: scanning your home network, reading Wi-Fi signal and channel, changing router settings, running traceroute, and seeing other devices. That's why Home network uses copy-paste: you stay in control of what's shared, and it never leaves this page.</p>
-    </div>
-    <div class="panel pad stack gap-2">
-      <h2 class="h2">Your data</h2>
-      <p class="small muted">{app.history.length} {app.history.length === 1 ? 'test' : 'tests'}, {app.stability.length} stability {app.stability.length === 1 ? 'check' : 'checks'}, {app.devices.length} device {app.devices.length === 1 ? 'group' : 'groups'}, {app.rooms.length} {app.rooms.length === 1 ? 'room' : 'rooms'}, stored only in this browser.</p>
-      <div class="row">
-        <button class="btn sm" onclick={download}><Icon name="down" size={15} /> Export</button>
-        <button class="btn sm" onclick={() => fileInput.click()}><Icon name="up" size={15} /> Import</button>
-        <input type="file" accept="application/json" bind:this={fileInput} onchange={upload} hidden />
-        {#if confirmReset}
-          <button class="btn sm danger" onclick={() => { resetAll(); confirmReset = false; msg = 'Everything cleared.'; }}>Yes, delete everything</button>
-          <button class="btn ghost sm" onclick={() => (confirmReset = false)}>Cancel</button>
-        {:else}
-          <button class="btn ghost sm" onclick={() => (confirmReset = true)}><Icon name="trash" size={15} /> Clear all</button>
-        {/if}
-      </div>
-      {#if msg}<p class="small muted">{msg}</p>{/if}
-    </div>
-  </section>
   </div>
 </div>
 
@@ -205,7 +165,6 @@
   @keyframes pulse { 50% { opacity: 0.3; } }
   .dns { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding-top: 10px; border-top: 1px solid var(--line); }
   .ans { list-style: none; padding: 0; margin-top: 6px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; word-break: break-all; }
-  .danger { background: var(--st-bad); color: #fff; box-shadow: none; }
   @media (max-width: 1100px) { .grid { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 600px) { .regions li { grid-template-columns: 120px 1fr 56px; } .dns { grid-template-columns: minmax(0, 1fr); } }
 </style>

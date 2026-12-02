@@ -194,6 +194,8 @@ function isStable(s: Sample[]) {
 }
 
 function peakWindow(samples: Sample[]) {
+  // Fewer than five samples (under a second): the best we can say is the average of what we have.
+  if (samples.length < 5) return samples.length ? samples.reduce((x, y) => x + y.mbps, 0) / samples.length : 0;
   let best = 0;
   for (let i = 4; i < samples.length; i++) {
     const w = samples.slice(i - 4, i + 1);

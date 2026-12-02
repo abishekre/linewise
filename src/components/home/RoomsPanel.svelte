@@ -93,7 +93,7 @@
   <section class="panel pad stack gap-3">
     <div class="stack gap-1">
       <h2 class="h2">Wi-Fi vs mobile data vs cable</h2>
-      <p class="small muted">Uses your latest full test on each. On the Test tab, pick the connection type before testing.</p>
+      <p class="small muted">Uses your latest full test on each. Switch networks, run a test, and it lands here. If we guess the connection wrong, tap Change under the test title.</p>
     </div>
     {#if cols.length >= 2}
       <table class="cmp">

@@ -62,7 +62,7 @@
 <div class="grid">
   <section class="panel pad stack gap-3">
     <div class="stack gap-1">
-      <h2 class="h2">1 · List what's on your network</h2>
+      <h2 class="h2">List what's on your network</h2>
       {#if onPhone}<p class="phonenote small"><Icon name="info" size={15} /> <span>Phones can't list other devices. Do this part on a laptop or PC on the same Wi-Fi; the result is saved there.</span></p>{/if}
       <p class="small muted">Run on a computer connected to your home Wi-Fi or router. It lists devices your computer has recently seen.</p>
     </div>
@@ -76,7 +76,7 @@
       <label class="field fade-in" style="max-width:220px"><span>Your network starts with</span><input class="input num" bind:value={subnet} /></label>
     {/if}
     <div class="stack gap-2">
-      <h2 class="h2">2 · Paste the output</h2>
+      <h3 class="h3">Then paste what it printed</h3>
       <textarea class="textarea" bind:value={text} placeholder={'Interface: 192.168.1.5 --- 0x9\n  Internet Address      Physical Address      Type\n  192.168.1.1           a4-2b-b0-..           dynamic'} spellcheck="false" aria-label="Command output"></textarea>
       <div class="row">
         <button class="btn primary" onclick={analyse} disabled={!text.trim() || busy}>{busy ? 'Identifying…' : 'Identify devices'}</button>
@@ -90,7 +90,7 @@
 
   <section class="stack gap-3">
     <div class="panel pad stack gap-2">
-      <p class="eyebrow">Your router</p>
+      <p class="label">Your router</p>
       <div class="row between">
         <p class="h2">{gw ? router.name : 'Not identified yet'}</p>
         {#if gw?.vendor}<span class="chip">{gw.vendor}</span>{/if}

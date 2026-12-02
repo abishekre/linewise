@@ -243,7 +243,7 @@
 
 <section class="hero">
   <header class="head">
-    <h1 class="h1">Speed test</h1>
+    <h1 class="h1">{mode === 'speed' ? 'Speed test' : 'Stability check'}</h1>
     {#if pickConn}
       <div class="row pick fade-in">
         <Segmented label="Connection type" bind:value={pickVal} options={[{ value: 'wifi', label: 'Wi-Fi' }, { value: 'cellular', label: 'Mobile data' }, { value: 'ethernet', label: 'Cable' }]} />
@@ -272,12 +272,12 @@
             <div class="mx main">
               <dt><Icon name="down" size={14} /> Download <Explain k="download" /></dt>
               <dd class="num">{fmtMbps(rec.down)}<small>{unitMbps(rec.down)}</small></dd>
-              <p class="sub num">peak {fmtMbps(rec.peakDown)}</p>
+              {#if rec.peakDown >= rec.down}<p class="sub num">peak {fmtMbps(rec.peakDown)}</p>{/if}
             </div>
             <div class="mx main">
               <dt><Icon name="up" size={14} /> Upload <Explain k="upload" /></dt>
               <dd class="num">{fmtMbps(rec.up)}<small>{rec.up != null ? unitMbps(rec.up) : ''}</small></dd>
-              {#if rec.peakUp != null}<p class="sub num">peak {fmtMbps(rec.peakUp)}</p>{/if}
+              {#if rec.peakUp != null && rec.up != null && rec.peakUp >= rec.up}<p class="sub num">peak {fmtMbps(rec.peakUp)}</p>{/if}
             </div>
             <div class="mx">
               <dt>Latency <Explain k="ping" label="latency" /></dt>
@@ -394,7 +394,9 @@
       {#if sp?.unsteady}
         <p class="note small"><Icon name="info" size={15} /> <span>Download swung between <b class="num">{fmtMbps(sp.lo)}</b> and <b class="num">{fmtMbps(sp.hi)}</b> Mbps during the test, so treat the number as a rough guide. Run it again for a firmer reading.</span></p>
       {/if}
-      {#if rec.method?.saver}
+      {#if rec.method && rec.up != null && rec.method.durUpMs > 0 && rec.method.durUpMs < 3000}
+        <p class="note small"><Icon name="info" size={15} /> <span>Upload ran for only {(rec.method.durUpMs / 1000).toFixed(1)} s{rec.method.saver ? ' (data saver cap)' : ''}, so its number is rough.{rec.method.saver ? ' Turn data saver off for a firmer reading.' : ''}</span></p>
+      {:else if rec.method?.saver}
         <p class="small muted">Data-saver test: shorter, so less precise on fast lines.</p>
       {/if}
     </div>

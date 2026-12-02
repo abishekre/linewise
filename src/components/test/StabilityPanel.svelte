@@ -65,7 +65,7 @@
 <div class="instrument panel" class:has-trace={!!(view && s)}>
   <div class="readout-area">
     <div class="phase-line">
-      <span class="label">{runningNow ? 'Watching your connection' : stab.state === 'done' ? 'Stability check done' : 'Stability check'}</span>
+      <span class="label">{runningNow ? 'Watching your connection' : stab.state === 'done' ? 'Done' : 'Ready'}</span>
       {#if runningNow}
         <span class="small muted num">{fmtClock(stab.activeMs)}{remaining != null ? ` / ${fmtClock(stab.durationMs)}` : ''}</span>
       {/if}
