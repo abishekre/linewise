@@ -8,6 +8,7 @@
   import ToolsScreen from './screens/ToolsScreen.svelte';
   import { app, load, save } from '../lib/store.svelte';
   import { net, refreshMeta, run, running } from '../lib/runner.svelte';
+  import { ingestAny } from '../lib/ingest';
 
   const ROUTES = [
     { id: 'test', label: 'Test', icon: 'pulse' },
@@ -48,8 +49,59 @@
     };
     document.addEventListener('visibilitychange', onVis);
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
-    return () => removeEventListener('hashchange', onHash);
+    addEventListener('paste', onPaste);
+    addEventListener('keydown', onKey);
+    return () => {
+      removeEventListener('hashchange', onHash);
+      removeEventListener('paste', onPaste);
+      removeEventListener('keydown', onKey);
+    };
   });
+
+  // --- small notices ("Read Wi-Fi details and 9 devices")
+  let toast = $state<{ text: string; key: number } | null>(null);
+  let toastTimer: ReturnType<typeof setTimeout>;
+  function notify(text: string) {
+    toast = { text, key: Date.now() };
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (toast = null), 4200);
+  }
+
+  const editable = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+
+  // Paste anywhere: command output pasted outside a text box is recognised and filed automatically.
+  async function onPaste(e: ClipboardEvent) {
+    if (editable(e.target)) return;
+    const text = e.clipboardData?.getData('text') ?? '';
+    if (text.length < 20) return;
+    const r = await ingestAny(text);
+    if (!r) return notify("That doesn't look like Wi-Fi details or a device list.");
+    notify(r.summary);
+    if (r.go && !location.hash.startsWith(r.go)) location.hash = r.go.slice(1);
+  }
+
+  // Keyboard: Space starts/stops on the Test screen, 1–5 switch sections, ? lists shortcuts.
+  let showKeys = $state(false);
+  function onKey(e: KeyboardEvent) {
+    if (e.metaKey || e.ctrlKey || e.altKey || editable(e.target)) return;
+    if (e.key === '?') {
+      showKeys = !showKeys;
+      return;
+    }
+    if (e.key === 'Escape') {
+      showKeys = false;
+      return;
+    }
+    const n = Number(e.key);
+    if (n >= 1 && n <= ROUTES.length) {
+      go(ROUTES[n - 1].id);
+      return;
+    }
+    if ((e.key === ' ' || e.code === 'Space') && route === 'test' && !(e.target instanceof HTMLButtonElement)) {
+      e.preventDefault();
+      dispatchEvent(new CustomEvent('lw:toggle'));
+    }
+  }
 
   function go(r: Route) {
     if (r === route) return;
@@ -112,6 +164,22 @@
       <button class="btn ghost sm theme" onclick={cycleTheme} aria-label="Toggle theme"><Icon name="sun" size={16} class="i-sun" /><Icon name="moon" size={16} class="i-moon" /></button>
     </div>
   </header>
+
+  {#if toast}
+    {#key toast.key}<div class="toast" role="status">{toast.text}</div>{/key}
+  {/if}
+  {#if showKeys}
+    <div class="keys-back" role="presentation" onclick={() => (showKeys = false)}></div>
+    <div class="keys panel pad" role="dialog" aria-label="Keyboard shortcuts">
+      <div class="row between"><h2 class="h3">Keyboard shortcuts</h2><button class="btn ghost sm" onclick={() => (showKeys = false)} aria-label="Close"><Icon name="x" size={16} /></button></div>
+      <dl>
+        <dt><kbd>Space</kbd></dt><dd>Start or stop the test</dd>
+        <dt><kbd>1</kbd>–<kbd>5</kbd></dt><dd>Test · Plan · Home network · ISP check · Toolbox</dd>
+        <dt><kbd>Ctrl</kbd> <kbd>V</kbd></dt><dd>Paste command output anywhere</dd>
+        <dt><kbd>?</kbd></dt><dd>Show or hide this list</dd>
+      </dl>
+    </div>
+  {/if}
 
   <main class="main">
     {#if !online}
@@ -195,9 +263,25 @@
 
   .top, .tabs { display: none; }
 
+  .toast {
+    position: fixed; z-index: 30; left: 50%; bottom: 24px; transform: translateX(-50%);
+    padding: 10px 16px; border-radius: 12px; font-size: 14px; max-width: min(92vw, 460px);
+    background: var(--fg); color: var(--bg); box-shadow: 0 10px 30px rgb(0 0 0 / 0.3);
+    animation: toastin 260ms var(--ease-out) both;
+  }
+  @keyframes toastin { from { opacity: 0; transform: translate(-50%, 8px) scale(0.97); } }
+  .keys-back { position: fixed; inset: 0; z-index: 40; background: rgb(0 0 0 / 0.35); animation: fade 160ms ease both; }
+  .keys { position: fixed; z-index: 41; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(92vw, 420px); animation: keysin 200ms var(--ease-out) both; }
+  @keyframes keysin { from { opacity: 0; transform: translate(-50%, -48%) scale(0.97); } }
+  .keys dl { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin-top: 14px; font-size: 14px; align-items: center; }
+  .keys dd { color: var(--fg-2); }
+  kbd { font: 500 12px/1 var(--mono); padding: 3px 6px; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--line-2), inset 0 -1px 0 var(--line-2); background: var(--bg-3); }
+  @media (prefers-reduced-motion: reduce) { .toast, .keys, .keys-back { animation: none; } }
+
   /* ---------- phone ---------- */
   @media (max-width: 860px) {
     .rail { display: none; }
+    .toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
     .main { margin-left: 0; padding: 12px 16px calc(96px + env(safe-area-inset-bottom)); }
     .top {
       display: flex; align-items: center; justify-content: space-between;

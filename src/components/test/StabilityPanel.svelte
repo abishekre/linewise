@@ -4,6 +4,7 @@
   import Segmented from '../ui/Segmented.svelte';
   import ScoreRing from '../ui/ScoreRing.svelte';
   import StabilityStrip from '../ui/StabilityStrip.svelte';
+  import Explain from '../ui/Explain.svelte';
   import { app } from '../../lib/store.svelte';
   import { follow } from '../../lib/motion/follow';
   import { levelLabel } from '../../lib/analysis/grade';
@@ -83,10 +84,10 @@
 
     {#if s && (runningNow || stab.state === 'done')}
       <dl class="live">
-        <div><dt>Typical</dt><dd class="num">{Number.isFinite(s.median) ? Math.round(s.median) : '—'}<small>ms</small></dd></div>
-        <div><dt>Wobble</dt><dd class="num">±{s.jitter.toFixed(1)}<small>ms</small></dd></div>
-        <div><dt>No answer</dt><dd class="num" class:warn={s.lossPct >= 1}>{s.lossPct.toFixed(1)}<small>%</small></dd></div>
-        <div><dt>Drops</dt><dd class="num" class:warn={s.drops.length > 0}>{s.drops.length}</dd></div>
+        <div><dt>Typical <Explain k="typical" label="typical ping" /></dt><dd class="num">{Number.isFinite(s.median) ? Math.round(s.median) : '—'}<small>ms</small></dd></div>
+        <div><dt>Wobble <Explain k="wobble" /></dt><dd class="num">±{s.jitter.toFixed(1)}<small>ms</small></dd></div>
+        <div><dt>No answer <Explain k="noanswer" label="no answer" /></dt><dd class="num" class:warn={s.lossPct >= 1}>{s.lossPct.toFixed(1)}<small>%</small></dd></div>
+        <div><dt>Drops <Explain k="drops" /></dt><dd class="num" class:warn={s.drops.length > 0}>{s.drops.length}</dd></div>
       </dl>
     {/if}
 
@@ -132,7 +133,7 @@
     <div class="answer panel pad">
       <ScoreRing score={s.score} level={s.level} label="Stability score" />
       <div class="answer-body">
-        <p class="eyebrow">{levelLabel[s.level]} stability · {fmtClock(s.durationMs)} watched · {new Date(shownRec.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</p>
+        <p class="eyebrow">{levelLabel[s.level]} stability <Explain k="stability" label="the stability score" /> · {fmtClock(s.durationMs)} watched · {new Date(shownRec.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</p>
         <p class="vtext">{stabilityHeadline(s)}</p>
       </div>
     </div>

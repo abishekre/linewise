@@ -8,8 +8,11 @@
   let room = $state('');
   let current = $state<string | null>(null);
 
-  async function testRoom() {
-    const name = room.trim() || `Room ${app.rooms.length + 1}`;
+  // One-handed walk: tap a spot name and the test starts. Start next to the router as the reference.
+  const SPOTS = ['Next to the router', 'Living room', 'Bedroom', 'Kitchen', 'Study / desk', 'Balcony', 'Bathroom', 'Far corner'];
+  const remaining = $derived(SPOTS.filter((n) => !app.rooms.some((r) => r.name === n)));
+  async function testRoom(preset?: string) {
+    const name = preset ?? (room.trim() || `Room ${app.rooms.length + 1}`);
     current = name;
     const r = await start({ label: name, quick: true });
     current = null;
@@ -48,12 +51,26 @@
       <h2 class="h2">Room-by-room survey</h2>
       <p class="small muted">Walk around with your phone or laptop. In each spot, name it and run a 6-second test (download and ping only, ~20–60 MB). You'll see exactly where the Wi-Fi gives up.</p>
     </div>
-    <div class="row">
-      <input class="input" style="flex:1;min-width:180px" bind:value={room} placeholder="e.g. Bedroom, balcony, study desk" onkeydown={(e) => e.key === 'Enter' && !running() && testRoom()} />
-      <button class="btn primary" onclick={testRoom} disabled={running()}>
-        {#if current}Testing… <span class="num">{fmtMbps(run.live)}</span>{:else}<Icon name="room" size={16} /> Test this spot{/if}
-      </button>
-    </div>
+    {#if current}
+      <div class="testing fade-in" role="status">
+        <div class="row between"><span class="h3">Testing {current}…</span><span class="num live">{fmtMbps(run.live)} <span class="small muted">Mbps</span></span></div>
+        <div class="tbar"><i></i></div>
+        <p class="small muted">Hold still for about 6 seconds.</p>
+      </div>
+    {:else}
+      <div class="stack gap-1">
+        <p class="small muted">{app.rooms.length ? 'Walk to the next spot, then tap it:' : 'Start right next to the router (your best case), then walk around:'}</p>
+        <div class="spots">
+          {#each remaining.slice(0, app.rooms.length ? 7 : 1) as n (n)}
+            <button class="spot" class:first={!app.rooms.length} onclick={() => testRoom(n)} disabled={running()}><Icon name="room" size={16} /> {n}</button>
+          {/each}
+        </div>
+      </div>
+      <div class="row">
+        <input class="input" style="flex:1;min-width:160px" bind:value={room} placeholder="Or name your own spot" onkeydown={(e) => e.key === 'Enter' && !running() && testRoom()} />
+        <button class="btn" onclick={() => testRoom()} disabled={running() || !room.trim()}>Test it</button>
+      </div>
+    {/if}
 
     {#if sorted.length}
       <ul class="rooms">
@@ -104,6 +121,19 @@
 </div>
 
 <style>
+  .spots { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .spot { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px; border-radius: var(--r2); border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: 500 14px/1.2 var(--sans); cursor: pointer; text-align: left; transition: border-color 150ms ease, transform 160ms var(--ease-out); }
+  .spot :global(svg) { color: var(--mut); flex: none; }
+  .spot:active { transform: scale(0.98); }
+  .spot.first { grid-column: 1 / -1; min-height: 56px; background: var(--acc); color: var(--acc-ink); border-color: transparent; font-weight: 600; }
+  .spot.first :global(svg) { color: inherit; }
+  @media (hover: hover) and (pointer: fine) { .spot:not(.first):hover { border-color: var(--line-2); } }
+  .testing { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: var(--r2); border: 1px solid var(--line-2); }
+  .testing .live { font-size: 22px; font-weight: 500; letter-spacing: -0.03em; }
+  .tbar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .tbar i { display: block; height: 100%; background: var(--fg); transform-origin: left; animation: fill 6.5s linear both; }
+  @keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  @media (max-width: 600px) { .spots { grid-template-columns: 1fr 1fr; } }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
   .rooms { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 14px; }
   .rooms li { position: relative; padding-right: 28px; }

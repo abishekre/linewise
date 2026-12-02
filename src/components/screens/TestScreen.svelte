@@ -5,17 +5,18 @@
   import LatencyDots from '../ui/LatencyDots.svelte';
   import Segmented from '../ui/Segmented.svelte';
   import ScoreRing from '../ui/ScoreRing.svelte';
+  import Explain from '../ui/Explain.svelte';
   import StabilityPanel from '../test/StabilityPanel.svelte';
   import GuidedCheck from '../test/GuidedCheck.svelte';
   import { PROBLEMS, type Problem } from '../../lib/analysis/guided';
-  import { stab } from '../../lib/stability.svelte';
+  import { stab, startStability, stopStability } from '../../lib/stability.svelte';
   import { run, running, start, stop, detectedConn, refreshMeta, net } from '../../lib/runner.svelte';
   import { app, save } from '../../lib/store.svelte';
   import { bufferbloat, connectionScore, extremes, levelLabel, speedMeans, fmtBytes, fmtLive, fmtMbps, unitMbps, useCaseGrades, verdict, type Metrics } from '../../lib/analysis/grade';
   import { insights } from '../../lib/analysis/insights';
   import { netInfo, deviceInfo } from '../../lib/engine/meta';
   import { runMlab, type MlabResult } from '../../lib/engine/mlab';
-  import type { ConnKind } from '../../lib/types';
+  import type { ConnKind, Profile } from '../../lib/types';
   import { follow } from '../../lib/motion/follow';
 
   const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -58,6 +59,44 @@
     addEventListener('hashchange', on);
     return () => removeEventListener('hashchange', on);
   });
+  // Space (from the app shell): start or stop whatever this screen is showing.
+  $effect(() => {
+    const on = () => {
+      if (mode === 'stability') {
+        if (stab.state === 'running') stopStability();
+        else if (!running()) startStability(stab.durationMs || 60_000);
+      } else if (running()) stop();
+      else if (stab.state !== 'running') start();
+    };
+    addEventListener('lw:toggle', on);
+    return () => removeEventListener('lw:toggle', on);
+  });
+  // --- Who is this for? One question, asked once, re-ranks what each result leads with.
+  const USES: { id: Profile | 'all'; label: string; sub: string }[] = [
+    { id: 'light', label: 'Browsing & streaming', sub: 'Videos, social, shopping' },
+    { id: 'gamer', label: 'Gaming', sub: 'Online matches, Discord' },
+    { id: 'wfh', label: 'Work & calls', sub: 'Meetings, VPN, uploads' },
+    { id: 'household', label: 'A busy family home', sub: 'Many screens at once' },
+    { id: 'creator', label: 'Creating & uploading', sub: 'Streams, big uploads' },
+    { id: 'all', label: 'Show me everything', sub: 'All the numbers, open' },
+  ];
+  const FOCUS: Record<Profile, 'gaming' | 'calls' | 'streaming' | 'uploads' | 'browsing'> = { gamer: 'gaming', wfh: 'calls', creator: 'uploads', household: 'streaming', light: 'browsing' };
+  const profileName = $derived(USES.find((u) => u.id === app.profile)?.label ?? 'Everyone');
+  let askUse = $state(false);
+  function chooseUse(id: Profile | 'all') {
+    if (id === 'all') app.showEvidence = true;
+    else app.profile = id;
+    app.profileSet = true;
+    askUse = false;
+    save();
+  }
+  const focusGrade = $derived(app.profileSet && m ? grades.find((g) => g.id === FOCUS[app.profile]) ?? null : null);
+  const orderedProblems = $derived(
+    [...PROBLEMS].sort((a, b) => {
+      const first = app.profile === 'gamer' ? 'games' : app.profile === 'wfh' || app.profile === 'creator' ? 'calls' : 'slow';
+      return (a.id === first ? -1 : 0) - (b.id === first ? -1 : 0);
+    }),
+  );
   let guidedEl = $state<HTMLElement>();
   function pick(id: Problem) {
     const d = PROBLEMS.find((x) => x.id === id)!;
@@ -177,6 +216,9 @@
     <div>
       <p class="eyebrow">Speed · lag under load · stability</p>
       <h1 class="h1" style="margin-top:6px">How good is this connection, really?</h1>
+      {#if app.ready && app.profileSet && !askUse}
+        <button class="tuned small" onclick={() => (askUse = true)}>Tuned for <b>{profileName}</b> · change</button>
+      {/if}
     </div>
     <div class="connsel">
       <span class="small muted">Testing over{ni.supported && ni.kind !== 'unknown' ? ' (detected)' : ''}</span>
@@ -184,6 +226,26 @@
       <span class="small muted netline" aria-live="polite">{net.loading ? 'Checking which network you are on…' : app.meta?.isp ? `Network: ${app.meta.isp}` : ''}</span>
     </div>
   </div>
+
+  {#if app.ready && (!app.profileSet || askUse)}
+    <div class="ask panel pad fade-in">
+      <div class="row between">
+        <div>
+          <p class="eyebrow">One question{askUse ? '' : ', once'}</p>
+          <h2 class="h3" style="margin-top:4px">What do you mostly use the internet for?</h2>
+        </div>
+        <button class="btn ghost sm" onclick={() => { app.profileSet = true; askUse = false; save(); }}>{askUse ? 'Cancel' : 'Skip'}</button>
+      </div>
+      <div class="uses-pick">
+        {#each USES as u (u.id)}
+          <button class="upick" class:on={app.profileSet && (u.id === app.profile)} onclick={() => chooseUse(u.id)}>
+            <span class="h3">{u.label}</span><span class="small muted">{u.sub}</span>
+          </button>
+        {/each}
+      </div>
+      <p class="small muted">Results will lead with what matters for that. Everything else stays one tap away.</p>
+    </div>
+  {/if}
 
   <div class="modebar">
     <Segmented label="Test type" bind:value={mode} options={[{ value: 'speed', label: 'Speed test' }, { value: 'stability', label: 'Stability over time' }]} />
@@ -234,7 +296,7 @@
   <section class="problems">
     <h2 class="h3">{title}</h2>
     <div class="pgrid">
-      {#each PROBLEMS as p (p.id)}
+      {#each orderedProblems as p (p.id)}
         <button class="prob" class:on={problem === p.id} onclick={() => pick(p.id)}>
           <span>{p.label}</span><Icon name="arrow" size={16} />
         </button>
@@ -269,13 +331,14 @@
     <div class="answer panel pad">
       <ScoreRing score={score.score} level={score.level} label="Connection score" />
       <div class="answer-body">
-        <p class="eyebrow">{levelLabel[score.level]} connection · {connName[rec.conn]}</p>
+        <p class="eyebrow">{levelLabel[score.level]} connection · {connName[rec.conn]} <Explain k="score" label="the score" /></p>
         <p class="vtext">{verdict(m)}</p>
         <p class="small muted">In practice: {speedMeans(rec.down)}.</p>
       </div>
       <ul class="facts">
-        <li><span class="eyebrow">Best for</span><span class="fv"><span class="h3">{ex.best.label}</span><Grade level={ex.best.level} compact /></span></li>
-        <li><span class="eyebrow">Weakest</span><span class="fv">{#if weak}<span class="h3">{ex.worst.label}</span><Grade level={ex.worst.level} compact />{:else}<span class="h3">No weak spots</span>{/if}</span></li>
+        {#if focusGrade}<li class="foryou"><span class="eyebrow">For {focusGrade.label.toLowerCase()}</span><span class="fv"><Grade level={focusGrade.level} /></span><span class="small muted">{focusGrade.why}</span></li>{/if}
+        {#if focusGrade?.id !== ex.best.id}<li><span class="eyebrow">Best for</span><span class="fv"><span class="h3">{ex.best.label}</span><Grade level={ex.best.level} compact /></span></li>{/if}
+        {#if focusGrade?.id !== ex.worst.id}<li><span class="eyebrow">Weakest</span><span class="fv">{#if weak}<span class="h3">{ex.worst.label}</span><Grade level={ex.worst.level} compact />{:else}<span class="h3">No weak spots</span>{/if}</span></li>{/if}
         {#if topFix && topFix.severity !== 'good'}<li class="do"><span class="eyebrow">Do this first</span><span class="h3">{topFix.title}</span></li>{/if}
       </ul>
     </div>
@@ -300,11 +363,11 @@
     </div>
 
     <dl class="stats panel">
-      <div><dt class="eyebrow"><Icon name="down" size={14} /> Download</dt><dd class="num">{fmtMbps(rec.down)}<small>{unitMbps(rec.down)}</small></dd><p class="small muted num">peak {fmtMbps(rec.peakDown)}</p></div>
-      <div><dt class="eyebrow"><Icon name="up" size={14} /> Upload</dt><dd class="num">{fmtMbps(rec.up)}<small>{unitMbps(rec.up)}</small></dd><p class="small muted num">peak {fmtMbps(rec.peakUp)}</p></div>
-      <div><dt class="eyebrow">Ping</dt><dd class="num">{Math.round(rec.idle)}<small>ms</small></dd><p class="small muted num">best {Math.round(rec.latency?.min ?? rec.idle)} ms</p></div>
-      <div><dt class="eyebrow">Jitter</dt><dd class="num">{rec.jitter.toFixed(1)}<small>ms</small></dd><p class="small muted">{rec.jitter < 5 ? 'Rock steady' : rec.jitter < 15 ? 'Steady' : 'Wobbly'}</p></div>
-      <div><dt class="eyebrow">Under load</dt><dd class="num">{bloat ? `+${Math.round(bloat.added)}` : '—'}<small>ms</small></dd><p class="small muted">Bufferbloat {bloat ? `grade ${bloat.grade}` : 'n/a'}</p></div>
+      <div><dt class="eyebrow"><Icon name="down" size={14} /> Download <Explain k="download" /></dt><dd class="num">{fmtMbps(rec.down)}<small>{unitMbps(rec.down)}</small></dd><p class="small muted num">peak {fmtMbps(rec.peakDown)}</p></div>
+      <div><dt class="eyebrow"><Icon name="up" size={14} /> Upload <Explain k="upload" /></dt><dd class="num">{fmtMbps(rec.up)}<small>{unitMbps(rec.up)}</small></dd><p class="small muted num">peak {fmtMbps(rec.peakUp)}</p></div>
+      <div><dt class="eyebrow">Ping <Explain k="ping" /></dt><dd class="num">{Math.round(rec.idle)}<small>ms</small></dd><p class="small muted num">best {Math.round(rec.latency?.min ?? rec.idle)} ms</p></div>
+      <div><dt class="eyebrow">Jitter <Explain k="jitter" /></dt><dd class="num">{rec.jitter.toFixed(1)}<small>ms</small></dd><p class="small muted">{rec.jitter < 5 ? 'Rock steady' : rec.jitter < 15 ? 'Steady' : 'Wobbly'}</p></div>
+      <div><dt class="eyebrow">Under load <Explain k="load" label="lag under load" /></dt><dd class="num">{bloat ? `+${Math.round(bloat.added)}` : '—'}<small>ms</small></dd><p class="small muted">Bufferbloat {bloat ? `grade ${bloat.grade}` : 'n/a'}</p></div>
     </dl>
 
     <div class="grid2">
@@ -425,6 +488,15 @@
   .err { color: var(--st-bad); display: flex; gap: 6px; align-items: center; margin-top: 14px; }
 
   .modebar { max-width: 380px; }
+  .tuned { margin-top: 8px; background: none; border: 0; padding: 0; color: var(--mut); cursor: pointer; text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+  .tuned b { color: var(--fg-2); font-weight: 600; }
+  .ask { display: flex; flex-direction: column; gap: 14px; border-color: var(--line-2); }
+  .uses-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+  .upick { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; text-align: left; padding: 12px 14px; border-radius: var(--r2); border: 1px solid var(--line); background: var(--bg); cursor: pointer; transition: border-color 150ms ease, transform 160ms var(--ease-out); }
+  .upick:active { transform: scale(0.98); }
+  .upick.on { border-color: var(--fg-2); }
+  @media (hover: hover) and (pointer: fine) { .upick:hover { border-color: var(--line-2); } }
+  .foryou { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
   .results { display: flex; flex-direction: column; gap: 16px; margin-top: 18px; }
   .evidence { display: flex; flex-direction: column; gap: 16px; }
   .evidence .panel { background: transparent; }
@@ -506,6 +578,12 @@
     .answer { grid-template-columns: minmax(0, 1fr); gap: 16px; justify-items: start; }
     .facts { padding: 14px 0 0; border-left: 0; border-top: 1px solid var(--line); width: 100%; }
     .pgrid { grid-template-columns: minmax(0, 1fr); }
+    .uses-pick { grid-template-columns: 1fr 1fr; gap: 6px; }
+    .upick { padding: 10px 12px; }
+    .upick .small { display: none; }
+    .ask { gap: 10px; order: 10; } /* phones: the Start button stays first; the question sits under it */
+    .ask > .row { flex-wrap: nowrap; align-items: flex-start; }
+    .ask > .small { display: none; }
     .dock {
       display: flex; align-items: center; gap: 12px;
       position: fixed; left: 12px; right: 12px; bottom: calc(74px + env(safe-area-inset-bottom)); z-index: 9;

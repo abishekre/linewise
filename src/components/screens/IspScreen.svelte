@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from '../ui/Icon.svelte';
-  import { ispReport, ispTests } from '../../lib/analysis/isp';
+  import { complaintText, ispReport, ispTests } from '../../lib/analysis/isp';
   import { fmtMbps } from '../../lib/analysis/grade';
   import { app, removeRecord, save } from '../../lib/store.svelte';
   import type { TestRecord } from '../../lib/types';
@@ -33,6 +33,16 @@
   const bl = (b: number) => `${String(b * 3).padStart(2, '0')}–${String(b * 3 + 3).padStart(2, '0')}`;
 
   const verdictTone: Record<string, string> = { 'need-data': 'ok', keep: 'great', 'fix-wifi': 'ok', complain: 'poor', switch: 'bad', congested: 'poor' };
+  // Ready-to-send complaint: measurements, method and a clear request.
+  const complaint = $derived(complaintText(rep, tests, app.plan, app.meta));
+  let copiedC = $state(false);
+  let previewC = $state(false);
+  function copyComplaint() {
+    navigator.clipboard.writeText(complaint).then(() => {
+      copiedC = true;
+      setTimeout(() => (copiedC = false), 1600);
+    });
+  }
   const pct = (v: number | null) => (v == null ? '—' : `${Math.round(v * 100)}%`);
 </script>
 
@@ -56,6 +66,15 @@
       <div><dt class="eyebrow">Evening slowdown</dt><dd class="num">{rep.eveningDrop == null ? '—' : `${Math.max(0, Math.round(rep.eveningDrop * 100))}%`}</dd></div>
       <div><dt class="eyebrow">₹ per Mbps</dt><dd class="num">{rep.costPerMbps == null ? '—' : rep.costPerMbps.toFixed(1)}</dd></div>
     </dl>
+    {#if rep.n > 0 && app.plan.down}
+      <div class="row complain">
+        <button class="btn" class:primary={['complain', 'switch', 'congested'].includes(rep.verdict)} onclick={copyComplaint}>
+          <Icon name={copiedC ? 'check' : 'copy'} size={16} /> {copiedC ? 'Copied' : 'Copy a complaint for your ISP'}
+        </button>
+        <button class="btn ghost sm" onclick={() => (previewC = !previewC)} aria-expanded={previewC}>{previewC ? 'Hide' : 'Preview'}</button>
+      </div>
+      {#if previewC}<pre class="cpreview fade-in">{complaint}</pre>{/if}
+    {/if}
   </section>
 
   <section class="panel pad stack gap-2">
@@ -158,6 +177,8 @@
   header { margin-bottom: 22px; }
   .layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: stretch; margin-bottom: 16px; }
   .wide { grid-column: 1 / -1; }
+  .complain { padding-top: 4px; }
+  .cpreview { white-space: pre-wrap; font: 12.5px/1.55 var(--mono); color: var(--fg-2); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r2); padding: 14px; max-height: 320px; overflow: auto; }
   .histwrap { width: 100%; min-width: 0; }
   .histwrap svg { display: block; max-width: 100%; }
   .verdict { box-shadow: inset 3px 0 0 var(--tone); }

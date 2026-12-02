@@ -3,7 +3,8 @@
   import Grade from '../ui/Grade.svelte';
   import Segmented from '../ui/Segmented.svelte';
   import CopyCommand from '../ui/CopyCommand.svelte';
-  import { WIFI_COMMANDS, channelAdvice, parseWifi, signalQuality, wifiBlocker, type WifiScan } from '../../lib/parsers/wifi';
+  import { WIFI_COMMANDS, channelAdvice, signalQuality, type WifiScan } from '../../lib/parsers/wifi';
+  import { detectPaste, ingestAny, ingestWifi, readClipboard } from '../../lib/ingest';
   import { guessOs } from '../../lib/engine/meta';
   import { app, save } from '../../lib/store.svelte';
 
@@ -19,19 +20,28 @@
   const q = $derived(signalQuality(link?.rssi));
   const advice = $derived(scan ? channelAdvice(scan) : []);
 
-  function analyse() {
-    blocker = wifiBlocker(text);
+  async function analyse() {
     failed = false;
-    if (blocker) return;
-    const s = parseWifi(text);
-    if (!s.link && !s.neighbors.length) {
-      failed = true;
+    blocker = null;
+    // The one-shot bundle also carries the device list: take both.
+    const d = detectPaste(text);
+    if (d.arp && d.wifi) {
+      await ingestAny(text);
+      text = '';
       return;
     }
-    app.wifi = s;
-    app.wifiAt = Date.now();
-    save();
-    text = '';
+    const r = ingestWifi(d.wifi ?? text);
+    if (r.ok) text = '';
+    else if (r.blocker) blocker = r.blocker;
+    else failed = true;
+  }
+  let clipFail = $state(false);
+  async function fromClipboard() {
+    clipFail = false;
+    const t = await readClipboard();
+    if (!t) return void (clipFail = true);
+    text = t;
+    await analyse();
   }
 
   // Manual entry for phones (Android shows this under Wi-Fi → network details).
@@ -77,7 +87,9 @@
         <textarea class="textarea" bind:value={text} placeholder="Paste everything the command printed…" spellcheck="false" aria-label="Command output"></textarea>
         <div class="row">
           <button class="btn primary" onclick={analyse} disabled={!text.trim()}>Diagnose</button>
+          <button class="btn" onclick={fromClipboard}><Icon name="copy" size={16} /> Paste from clipboard</button>
           <span class="small muted">Parsed in your browser. Nothing is uploaded.</span>
+          {#if clipFail}<span class="small muted fade-in">Your browser blocked clipboard access. Paste into the box instead (Ctrl+V).</span>{/if}
         </div>
         {#if blocker}<p class="warn small fade-in"><Icon name="alert" size={16} /> {blocker}</p>{/if}
         {#if failed}<p class="warn small fade-in"><Icon name="alert" size={16} /> Couldn't find Wi-Fi details in that text. Make sure you copied all of the output (English system language works best).</p>{/if}

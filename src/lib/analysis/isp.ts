@@ -116,3 +116,38 @@ export function ispReport(history: TestRecord[], plan: PlanInfo): IspReport {
 
   return { n, verdict, confidence, headline, reasons, medianPct, hitRate, eveningDrop, costPerMbps, medianDown, medianIdle, spreadHours };
 }
+
+/**
+ * A complaint the user can paste into an ISP chat, email or support ticket: plain, factual,
+ * with the measurements and the method, and a specific request. No accusations.
+ */
+export function complaintText(rep: IspReport, tests: TestRecord[], plan: PlanInfo, meta?: { ip?: string; city?: string } | null): string {
+  const fmt = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? '—' : v >= 100 ? v.toFixed(0) : v.toFixed(1));
+  const connName = { wifi: 'Wi-Fi', cellular: 'mobile', ethernet: 'cable', unknown: 'unknown' } as const;
+  const rows = [...tests]
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 12)
+    .map((t) => `- ${new Date(t.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} (${connName[t.conn]}): ${fmt(t.down)} Mbps down, ${fmt(t.up)} Mbps up, ${Math.round(t.idle)} ms ping`);
+  const lines = [
+    `Subject: Speeds below my ${plan.down ?? '?'} Mbps plan${plan.isp ? ` (${plan.isp})` : ''}`,
+    '',
+    'Hello,',
+    '',
+    `I am on the ${plan.down ?? '?'} Mbps${plan.up ? ` / ${plan.up} Mbps` : ''} plan${plan.priceMonthly ? ` (₹${plan.priceMonthly}/month)` : ''}. Over ${rep.n} test${rep.n === 1 ? '' : 's'} my connection has measured:`,
+    '',
+    `- Median download: ${fmt(rep.medianDown)} Mbps${rep.medianPct != null ? ` (${Math.round(rep.medianPct * 100)}% of the plan)` : ''}`,
+    rep.hitRate != null ? `- Tests reaching at least 80% of the plan: ${Math.round(rep.hitRate * 100)}%` : null,
+    rep.eveningDrop != null && rep.eveningDrop > 0.1 ? `- Evening (7–11 pm) speeds are ${Math.round(rep.eveningDrop * 100)}% lower than the rest of the day` : null,
+    `- Median ping: ${Math.round(rep.medianIdle)} ms`,
+    '',
+    'Individual tests:',
+    ...rows,
+    '',
+    `Tests were run with Linewise against Cloudflare's speed-test network${tests.some((t) => t.conn === 'ethernet') ? ', including tests over a cable to rule out Wi-Fi' : ''}.${meta?.ip ? ` My public IP is ${meta.ip}${meta.city ? ` (${meta.city})` : ''}.` : ''}`,
+    '',
+    'Please check the line and the network serving my area, and let me know what you find. If the plan speed cannot be delivered, I would like to discuss a fix or an adjustment to my bill.',
+    '',
+    'Thank you.',
+  ];
+  return lines.filter((l): l is string => l !== null).join('\n').replace(/\n{3,}/g, '\n\n');
+}

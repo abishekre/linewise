@@ -17,6 +17,8 @@ interface Persisted {
   stability: StabilityRecord[];
   /** result card: evidence expanded by default (remembered) */
   showEvidence: boolean;
+  /** the first-run "what do you use it for" question has been answered */
+  profileSet: boolean;
 }
 
 const DEFAULTS: Persisted = {
@@ -33,6 +35,7 @@ const DEFAULTS: Persisted = {
   theme: 'system',
   stability: [],
   showEvidence: false,
+  profileSet: false,
 };
 
 const KEY = 'linewise:v1';

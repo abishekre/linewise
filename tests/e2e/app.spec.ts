@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { mockNetwork } from './mock';
+import { ARP_WINDOWS } from '../fixtures';
 
 test.describe('lite page', () => {
   test('loads as a single self-contained document and is usable on Slow 3G', async ({ page, browserName }, info) => {
@@ -79,6 +80,25 @@ test.describe('lab', () => {
     await expect(page).toHaveURL(/#\/test\/check\/calls$/);
   });
 
+  test('pasting a device list anywhere files it and opens the device view', async ({ page }) => {
+    await mockNetwork(page);
+    await page.goto('/app/');
+    await page.evaluate((text) => {
+      const dt = new DataTransfer();
+      dt.setData('text/plain', text);
+      document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true }));
+    }, ARP_WINDOWS);
+    await expect(page.getByRole('status').filter({ hasText: /Read \d+ devices/ })).toBeVisible();
+    await expect(page).toHaveURL(/#\/home\/devices/);
+  });
+
+  test('first-run question tunes the result card', async ({ page }) => {
+    await mockNetwork(page);
+    await page.goto('/app/');
+    await page.getByRole('button', { name: /^Gaming/ }).click();
+    await expect(page.getByText(/Tuned for/)).toContainText('Gaming');
+  });
+
   test('plan advisor recommends a tier from a preset', async ({ page }) => {
     await mockNetwork(page);
     await page.goto('/app/#/plan');
@@ -90,7 +110,7 @@ test.describe('lab', () => {
   test('Wi-Fi doctor explains the Windows location block', async ({ page }) => {
     await mockNetwork(page);
     await page.goto('/app/#/home/wifi');
-    await page.getByRole('radio', { name: 'Windows' }).click();
+    await page.getByRole('radiogroup', { name: 'Operating system' }).getByRole('radio', { name: 'Windows' }).click();
     await page.getByLabel('Command output').fill('Network shell commands need location permission to access WLAN information.');
     await page.getByRole('button', { name: 'Diagnose' }).click();
     await expect(page.getByText(/turn on "Location services"/)).toBeVisible();

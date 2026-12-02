@@ -2,8 +2,8 @@
   import Icon from '../ui/Icon.svelte';
   import Segmented from '../ui/Segmented.svelte';
   import CopyCommand from '../ui/CopyCommand.svelte';
-  import { ARP_COMMANDS, parseArp, sweepCommand } from '../../lib/parsers/arp';
-  import { guessDevice, vendorOf } from '../../lib/oui';
+  import { ARP_COMMANDS, sweepCommand } from '../../lib/parsers/arp';
+  import { detectPaste, ingestAny, ingestArp, readClipboard } from '../../lib/ingest';
   import { CLASS_LIMITS, GENERIC_ROUTER, identifyRouter } from '../../data/routers';
   import { DEVICE_TYPES } from '../../data/devices';
   import { guessOs } from '../../lib/engine/meta';
@@ -29,23 +29,26 @@
   async function analyse() {
     busy = true;
     failed = false;
-    const r = parseArp(text);
-    if (!r.devices.length) {
-      failed = true;
+    const d = detectPaste(text);
+    if (d.arp && d.wifi) {
+      await ingestAny(text);
       busy = false;
+      text = '';
       return;
     }
-    if (r.subnet) subnet = r.subnet;
-    for (const d of r.devices) {
-      d.vendor = d.randomized ? undefined : ((await vendorOf(d.mac)) ?? undefined);
-      d.kind = d.isGateway ? 'network' : guessDevice(d.vendor ?? null, d.randomized).kind;
-    }
-    if (r.self) r.devices.unshift({ ip: r.self, mac: '', randomized: false, name: 'This computer', kind: 'laptop' });
-    app.lan = r.devices;
-    app.lanAt = Date.now();
-    save();
+    const r = await ingestArp(d.arp ?? text);
     busy = false;
+    if (!r.ok) return void (failed = true);
+    if (r.subnet) subnet = r.subnet;
     text = '';
+  }
+  let clipFail = $state(false);
+  async function fromClipboard() {
+    clipFail = false;
+    const t = await readClipboard();
+    if (!t) return void (clipFail = true);
+    text = t;
+    await analyse();
   }
 
   const kindLabel = (k?: string) => (k && DEVICE_TYPES[k]?.label) || (k === 'network' ? 'Network gear' : k === 'printer' ? 'Printer' : 'Unknown');
@@ -75,7 +78,9 @@
       <textarea class="textarea" bind:value={text} placeholder={'Interface: 192.168.1.5 --- 0x9\n  Internet Address      Physical Address      Type\n  192.168.1.1           a4-2b-b0-..           dynamic'} spellcheck="false" aria-label="Command output"></textarea>
       <div class="row">
         <button class="btn primary" onclick={analyse} disabled={!text.trim() || busy}>{busy ? 'Identifying…' : 'Identify devices'}</button>
+        <button class="btn" onclick={fromClipboard} disabled={busy}><Icon name="copy" size={16} /> Paste from clipboard</button>
         <span class="small muted">Makers are looked up from the public IEEE registry. Nothing is uploaded.</span>
+        {#if clipFail}<span class="small muted fade-in">Your browser blocked clipboard access. Paste into the box instead (Ctrl+V).</span>{/if}
       </div>
       {#if failed}<p class="warn small fade-in"><Icon name="alert" size={16} /> No devices found in that text. Copy the whole output, including the lines with addresses.</p>{/if}
     </div>
