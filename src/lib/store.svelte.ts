@@ -21,6 +21,10 @@ interface Persisted {
   showEvidence: boolean;
   /** the first-run "what do you use it for" question has been answered */
   profileSet: boolean;
+  /** longer test for a firmer number (power users) */
+  longTest: boolean;
+  /** start every test in data-saver mode */
+  saverDefault: boolean;
 }
 
 const DEFAULTS: Persisted = {
@@ -39,6 +43,8 @@ const DEFAULTS: Persisted = {
   stability: [],
   showEvidence: false,
   profileSet: false,
+  longTest: false,
+  saverDefault: false,
 };
 
 const KEY = 'linewise:v1';

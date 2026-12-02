@@ -30,6 +30,8 @@ export interface DirectionResult {
   peak: number; // best 1 s window
   bytes: number;
   durationMs: number;
+  /** the warm-up window (ms from phase start) that is excluded from the headline number */
+  warmMs: number;
   streams: number;
   samples: Sample[];
   loaded: LatencyStats | null;
@@ -55,6 +57,8 @@ export interface EngineOptions {
   onSample?: (dir: 'download' | 'upload', s: Sample, live: number) => void;
   onPing?: (ms: number, phase: Phase) => void;
   base?: string;
+  /** don't stop early on a steady line before this many ms (longer, firmer tests) */
+  minMs?: number;
 }
 
 const now = () => performance.now();
@@ -146,13 +150,13 @@ interface Meter {
 }
 
 /** Samples a byte counter every 200 ms and decides when the measurement is stable. */
-function sampler(meter: Meter, durationMs: number, maxBytes: number, onSample: (s: Sample, live: number) => void) {
+function sampler(meter: Meter, durationMs: number, maxBytes: number, onSample: (s: Sample, live: number) => void, minMs = 5000) {
   const samples: Sample[] = [];
   const t0 = now();
   let lastT = t0;
   let lastB = 0;
   let ema = 0;
-  return new Promise<{ samples: Sample[]; warmT: number; warmB: number; endT: number; endB: number }>((resolve) => {
+  return new Promise<{ samples: Sample[]; warmT: number; warmB: number; endT: number; endB: number; warmMs: number }>((resolve) => {
     let warmT = 0;
     let warmB = 0;
     const iv = setInterval(() => {
@@ -171,10 +175,10 @@ function sampler(meter: Meter, durationMs: number, maxBytes: number, onSample: (
         warmT = t;
         warmB = b;
       }
-      const stable = warmT && el > 5000 && isStable(samples);
+      const stable = warmT && el > minMs && isStable(samples);
       if (el >= durationMs || b >= maxBytes || stable) {
         clearInterval(iv);
-        resolve({ samples, warmT: warmT || t0, warmB, endT: t, endB: b });
+        resolve({ samples, warmT: warmT || t0, warmB, endT: t, endB: b, warmMs: (warmT || t0) - t0 });
       }
     }, 200);
   });
@@ -207,6 +211,7 @@ export async function measureDownload(opts: {
   signal: AbortSignal;
   onSample: (s: Sample, live: number) => void;
   onPing?: (ms: number) => void;
+  minMs?: number;
 }): Promise<DirectionResult> {
   const base = opts.base ?? CF;
   const meter: Meter = { bytes: 0 };
@@ -239,7 +244,7 @@ export async function measureDownload(opts: {
   const pingCtrl = new AbortController();
   const pinger = loadedPinger(base, pingCtrl.signal, opts.onPing);
   const workers = Array.from({ length: opts.streams }, stream);
-  const r = await sampler(meter, opts.durationMs, opts.maxBytes, opts.onSample);
+  const r = await sampler(meter, opts.durationMs, opts.maxBytes, opts.onSample, opts.minMs);
   done = true;
   ctrl.abort(); // stop the load first so no data is wasted while the pinger winds down
   const loaded = await pinger.end();
@@ -252,6 +257,7 @@ export async function measureDownload(opts: {
     peak: peakWindow(r.samples),
     bytes: meter.bytes,
     durationMs: r.samples.at(-1)?.t ?? 0,
+    warmMs: r.warmMs,
     streams: opts.streams,
     samples: r.samples,
     loaded,
@@ -279,6 +285,7 @@ export async function measureUpload(opts: {
   signal: AbortSignal;
   onSample: (s: Sample, live: number) => void;
   onPing?: (ms: number) => void;
+  minMs?: number;
 }): Promise<DirectionResult> {
   const base = opts.base ?? CF;
   const meter: Meter = { bytes: 0 };
@@ -315,7 +322,7 @@ export async function measureUpload(opts: {
   opts.signal.addEventListener('abort', stopAll);
   const pinger = loadedPinger(base, ctrl.signal, opts.onPing);
   const workers = Array.from({ length: opts.streams }, stream);
-  const r = await sampler(meter, opts.durationMs, opts.maxBytes, opts.onSample);
+  const r = await sampler(meter, opts.durationMs, opts.maxBytes, opts.onSample, opts.minMs);
   stopAll();
   const loaded = await pinger.end();
   ctrl.abort();
@@ -327,6 +334,7 @@ export async function measureUpload(opts: {
     peak: peakWindow(r.samples),
     bytes: meter.bytes,
     durationMs: r.samples.at(-1)?.t ?? 0,
+    warmMs: r.warmMs,
     streams: opts.streams,
     samples: r.samples,
     loaded,
@@ -369,6 +377,7 @@ export async function runSpeedTest(o: EngineOptions = {}): Promise<SpeedResult> 
     signal,
     onSample: (s, live) => o.onSample?.('download', s, live),
     onPing: (ms) => o.onPing?.(ms, 'download'),
+    minMs: o.minMs,
   });
 
   let upload: DirectionResult | null = null;
@@ -384,6 +393,7 @@ export async function runSpeedTest(o: EngineOptions = {}): Promise<SpeedResult> 
       signal,
       onSample: (s, live) => o.onSample?.('upload', s, live),
       onPing: (ms) => o.onPing?.(ms, 'upload'),
+      minMs: o.minMs,
     });
   }
 

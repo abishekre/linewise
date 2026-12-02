@@ -6,18 +6,27 @@
   import HomeScreen from './screens/HomeScreen.svelte';
   import IspScreen from './screens/IspScreen.svelte';
   import ToolsScreen from './screens/ToolsScreen.svelte';
+  import MoreScreen from './screens/MoreScreen.svelte';
   import { app, load, save } from '../lib/store.svelte';
   import { net, refreshMeta, run, running } from '../lib/runner.svelte';
   import { ingestAny } from '../lib/ingest';
+  import { applyTheme } from '../lib/theme';
 
-  const ROUTES = [
+  // Everyday sections up front; the power tools live one step further in, under "More".
+  const PRIMARY = [
     { id: 'test', label: 'Test', icon: 'pulse' },
-    { id: 'plan', label: 'Plan', icon: 'sliders' },
+    { id: 'isp', label: 'History', icon: 'chart' },
     { id: 'home', label: 'Home network', short: 'Home', icon: 'router' },
-    { id: 'isp', label: 'ISP check', short: 'ISP', icon: 'chart' },
-    { id: 'tools', label: 'Toolbox', short: 'Tools', icon: 'tools' },
   ] as const;
+  const SECONDARY = [
+    { id: 'plan', label: 'Plan advisor', icon: 'sliders' },
+    { id: 'tools', label: 'Toolbox', icon: 'tools' },
+    { id: 'more', label: 'Settings & more', icon: 'layers' },
+  ] as const;
+  const ROUTES = [...PRIMARY, ...SECONDARY];
   type Route = (typeof ROUTES)[number]['id'];
+  const TABS = [...PRIMARY, { id: 'more', label: 'More', icon: 'layers' }] as const;
+  const KEYS: Route[] = ['test', 'isp', 'home', 'plan', 'tools'];
 
   const fromHash = (): Route => {
     const h = location.hash.replace(/^#\/?/, '').split('/')[0];
@@ -25,7 +34,9 @@
   };
   let route = $state<Route>('test');
   let online = $state(true);
-  let idx = $derived(ROUTES.findIndex((r) => r.id === route));
+  // Plan and Toolbox sit under "More" on phones.
+  const tabOf = (r: Route) => (r === 'plan' || r === 'tools' ? 'more' : r);
+  let tabIdx = $derived(TABS.findIndex((t) => t.id === tabOf(route)));
 
   onMount(() => {
     route = fromHash();
@@ -93,8 +104,8 @@
       return;
     }
     const n = Number(e.key);
-    if (n >= 1 && n <= ROUTES.length) {
-      go(ROUTES[n - 1].id);
+    if (n >= 1 && n <= KEYS.length) {
+      go(KEYS[n - 1]);
       return;
     }
     if ((e.key === ' ' || e.code === 'Space') && route === 'test' && !(e.target instanceof HTMLButtonElement)) {
@@ -108,12 +119,6 @@
     location.hash = `/${r}`;
   }
 
-  function applyTheme() {
-    const t = app.theme;
-    if (t === 'system') delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = t;
-    try { localStorage.setItem('lw:theme', t); } catch {}
-  }
   function cycleTheme() {
     const dark = app.theme === 'dark' || (app.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
     app.theme = dark ? 'light' : 'dark';
@@ -121,38 +126,32 @@
     save();
   }
 
-  const shortIsp = (n: string) => {
-    const w = n.replace(/\b(broad ?band|internet|infocomm|communications?|telecom(munications)?|networks?|services?|limited|ltd|pvt|private)\b/gi, '').replace(/\s+/g, ' ').trim();
-    return (w || n).split(' ').slice(0, 2).join(' ');
-  };
-  const connShort = $derived(net.loading ? 'Checking…' : app.meta?.isp ? shortIsp(app.meta.isp) : app.meta?.ip ? app.meta.ip : 'Detecting…');
-  const connLabel = $derived(net.loading ? 'Checking network…' : app.meta?.isp ? app.meta.isp : app.meta?.ip ? app.meta.ip : 'Detecting…');
 </script>
 
 <div class="shell">
   <aside class="rail">
-    <a class="brand" href="/" title="Lite page">
+    <a class="brand" href="#/test" onclick={(e) => { e.preventDefault(); go('test'); }}>
       <svg width="20" height="16" viewBox="0 0 20 16" aria-hidden="true"><path d="M1 15V11M7 15V7M13 15V4M19 15V1" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
       linewise
     </a>
-    <nav aria-label="Sections" style="--i:{idx}">
-      <span class="ind" aria-hidden="true"></span>
-      {#each ROUTES as r}
+    <nav aria-label="Sections">
+      {#each PRIMARY as r}
         <a href="#/{r.id}" class:on={route === r.id} aria-current={route === r.id ? 'page' : undefined} onclick={(e) => { e.preventDefault(); go(r.id); }}>
           <Icon name={r.icon} size={18} />
           <span>{r.label}</span>
           {#if r.id === 'test' && running()}<i class="live" aria-label="Test running"></i>{/if}
         </a>
       {/each}
+      <p class="group">More</p>
+      {#each SECONDARY as r}
+        <a class="minor" href="#/{r.id}" class:on={route === r.id} aria-current={route === r.id ? 'page' : undefined} onclick={(e) => { e.preventDefault(); go(r.id); }}>
+          <Icon name={r.icon} size={16} />
+          <span>{r.label}</span>
+        </a>
+      {/each}
     </nav>
     <div class="foot">
-      <div class="conn" title={app.meta?.ip ?? ''}>
-        <i class="dot" class:off={!online}></i>
-        <div>
-          <div class="isp">{online ? connLabel : 'Offline'}</div>
-          {#if app.meta?.city}<div class="small muted">{app.meta.city}{app.meta.colo ? ` · edge ${app.meta.colo}` : ''}</div>{/if}
-        </div>
-      </div>
+      <span class="small muted status"><i class="dot" class:off={!online}></i>{online ? 'Online' : 'Offline'}</span>
       <button class="btn ghost sm theme" onclick={cycleTheme} aria-label="Toggle light or dark theme">
         <Icon name="sun" size={16} class="i-sun" /><Icon name="moon" size={16} class="i-moon" />
       </button>
@@ -160,14 +159,11 @@
   </aside>
 
   <header class="top">
-    <a class="brand" href="/">
+    <a class="brand" href="#/test" onclick={(e) => { e.preventDefault(); go('test'); }}>
       <svg width="18" height="14" viewBox="0 0 20 16" aria-hidden="true"><path d="M1 15V11M7 15V7M13 15V4M19 15V1" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
       linewise
     </a>
-    <div class="row" style="gap:6px">
-      <span class="chip" class:checking={net.loading} title={app.meta?.isp ?? ''}><i class="dot" class:off={!online}></i>{online ? connShort : 'Offline'}</span>
-      <button class="btn ghost sm theme" onclick={cycleTheme} aria-label="Toggle theme"><Icon name="sun" size={16} class="i-sun" /><Icon name="moon" size={16} class="i-moon" /></button>
-    </div>
+    {#if !online}<span class="small offline-tag"><i class="dot off"></i>Offline</span>{/if}
   </header>
 
   {#if toast}
@@ -179,7 +175,7 @@
       <div class="row between"><h2 class="h3">Keyboard shortcuts</h2><button class="btn ghost sm" onclick={() => (showKeys = false)} aria-label="Close"><Icon name="x" size={16} /></button></div>
       <dl>
         <dt><kbd>Space</kbd></dt><dd>Start or stop the test</dd>
-        <dt><kbd>1</kbd>–<kbd>5</kbd></dt><dd>Test · Plan · Home network · ISP check · Toolbox</dd>
+        <dt><kbd>1</kbd>–<kbd>5</kbd></dt><dd>Test · History · Home network · Plan advisor · Toolbox</dd>
         <dt><kbd>Ctrl</kbd> <kbd>V</kbd></dt><dd>Paste command output anywhere</dd>
         <dt><kbd>?</kbd></dt><dd>Show or hide this list</dd>
       </dl>
@@ -201,15 +197,16 @@
         {:else if route === 'plan'}<PlanScreen />
         {:else if route === 'home'}<HomeScreen />
         {:else if route === 'isp'}<IspScreen />
-        {:else}<ToolsScreen />{/if}
+        {:else if route === 'tools'}<ToolsScreen />
+        {:else}<MoreScreen />{/if}
       </div>
     {/key}
   </main>
 
-  <nav class="tabs" aria-label="Sections" style="--i:{idx}">
+  <nav class="tabs" aria-label="Sections" style="--i:{tabIdx}">
     <span class="tind" aria-hidden="true"></span>
-    {#each ROUTES as r}
-      <a href="#/{r.id}" class:on={route === r.id} aria-current={route === r.id ? 'page' : undefined} onclick={(e) => { e.preventDefault(); go(r.id); }}>
+    {#each TABS as r}
+      <a href="#/{r.id}" class:on={tabOf(route) === r.id} aria-current={tabOf(route) === r.id ? 'page' : undefined} onclick={(e) => { e.preventDefault(); go(r.id); }}>
         <Icon name={r.icon} size={20} />
         <span>{'short' in r ? r.short : r.label}</span>
         {#if r.id === 'test' && running()}<i class="live"></i>{/if}
@@ -229,28 +226,22 @@
     padding: 22px 14px 18px; border-right: 1px solid var(--line);
   }
   .rail .brand { padding: 4px 10px; }
-  .rail nav { position: relative; display: flex; flex-direction: column; gap: 2px; }
+  .rail nav { display: flex; flex-direction: column; gap: 2px; }
+  .rail .group { font: 500 12px/1 var(--sans); color: var(--faint); padding: 22px 12px 8px; }
   .rail nav a {
     position: relative; z-index: 1; display: flex; align-items: center; gap: 12px;
     height: 40px; padding: 0 12px; border-radius: 9px; text-decoration: none;
     color: var(--mut); font-weight: 500; font-size: 14px;
     transition: color 150ms ease;
   }
-  .rail nav a.on { color: var(--fg); }
+  .rail nav a.on { color: var(--fg); background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line); }
+  .rail nav a.minor { height: 36px; font-size: 13.5px; }
   .rail nav a:active { transform: scale(0.98); }
   @media (hover: hover) and (pointer: fine) { .rail nav a:not(.on):hover { color: var(--fg-2); } }
-  .ind {
-    position: absolute; left: 0; right: 0; top: 0; height: 40px; border-radius: 9px;
-    background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line);
-    transform: translateY(calc(var(--i) * 42px));
-    transition: transform 240ms var(--ease-out);
-  }
-  .foot { margin-top: auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; padding: 0 4px 0 10px; }
-  .conn { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
-  .conn .isp { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
-  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--st-great); flex: none; margin-top: 6px; box-shadow: 0 0 0 3px color-mix(in oklab, var(--st-great) 22%, transparent); }
-  .chip .dot { margin-top: 0; }
-  .checking .dot { animation: blink 1s ease-in-out infinite; }
+  .foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 0 12px; }
+  .status, .offline-tag { display: inline-flex; align-items: center; gap: 8px; }
+  .offline-tag { color: var(--st-bad); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--st-great); flex: none; }
   .dot.off { background: var(--st-bad); box-shadow: 0 0 0 3px color-mix(in oklab, var(--st-bad) 22%, transparent); }
   .live { width: 6px; height: 6px; border-radius: 50%; background: var(--acc); margin-left: auto; animation: blink 1.2s ease-in-out infinite; }
   @keyframes blink { 50% { opacity: 0.25; } }
@@ -286,17 +277,14 @@
   /* ---------- phone ---------- */
   @media (max-width: 860px) {
     .rail { display: none; }
-    .toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
-    .main { margin-left: 0; padding: 12px 16px calc(96px + env(safe-area-inset-bottom)); }
+    .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+    .main { margin-left: 0; padding: 4px 16px calc(96px + env(safe-area-inset-bottom)); }
     .top {
       display: flex; align-items: center; justify-content: space-between;
-      position: sticky; top: 0; z-index: 10; height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 16px 0;
-      background: color-mix(in oklab, var(--bg) 88%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-      border-bottom: 1px solid var(--line);
+      height: calc(52px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 16px 0;
     }
-    .top .chip { max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; }
     .tabs {
-      display: grid; grid-template-columns: repeat(5, 1fr);
+      display: grid; grid-template-columns: repeat(4, 1fr);
       position: fixed; inset: auto 0 0 0; z-index: 10;
       padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
       background: color-mix(in oklab, var(--bg) 92%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
@@ -311,7 +299,7 @@
     .tabs a:active { transform: scale(0.94); }
     .tabs .live { position: absolute; top: 8px; right: calc(50% - 16px); }
     .tind {
-      position: absolute; top: -1px; left: 6px; height: 2px; width: calc((100% - 12px) / 5);
+      position: absolute; top: -1px; left: 6px; height: 2px; width: calc((100% - 12px) / 4);
       display: flex; justify-content: center;
       transform: translateX(calc(var(--i) * 100%)); transition: transform 240ms var(--ease-out);
     }

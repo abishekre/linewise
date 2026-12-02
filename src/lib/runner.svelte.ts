@@ -91,8 +91,9 @@ export async function start(opts: { label?: string; quick?: boolean } = {}): Pro
     if (document.hidden && running()) run.wasHidden = true;
   };
   document.addEventListener('visibilitychange', onVis);
-  run.durDown = opts.quick ? 6000 : run.dataSaver ? 7000 : 12000;
-  run.durUp = opts.quick ? 0 : run.dataSaver ? 6000 : 10000;
+  const long = !opts.quick && !run.dataSaver && app.longTest;
+  run.durDown = opts.quick ? 6000 : run.dataSaver ? 7000 : long ? 20000 : 12000;
+  run.durUp = opts.quick ? 0 : run.dataSaver ? 6000 : long ? 15000 : 10000;
   // Always re-identify the network: the record must name the ISP this test actually ran on.
   const metaP = refreshMeta().catch(() => {});
   navigator.vibrate?.(8);
@@ -104,6 +105,7 @@ export async function start(opts: { label?: string; quick?: boolean } = {}): Pro
       uploadMs: run.durUp,
       skipUpload: opts.quick,
       signal: ctrl.signal,
+      minMs: long ? 15000 : undefined,
       onPhase: (p) => {
         if (p !== run.phase && p !== 'done') navigator.vibrate?.(5);
         run.phase = p;
@@ -147,6 +149,16 @@ export async function start(opts: { label?: string; quick?: boolean } = {}): Pro
       upSamples: r.upload ? thin(r.upload.samples) : [],
       latency: r.latency,
       source: opts.quick ? 'quick' : 'cloudflare',
+      method: {
+        warmDownMs: Math.round(r.download.warmMs),
+        warmUpMs: Math.round(r.upload?.warmMs ?? 0),
+        durDownMs: Math.round(r.download.durationMs),
+        durUpMs: Math.round(r.upload?.durationMs ?? 0),
+        streamsDown: r.download.streams,
+        streamsUp: r.upload?.streams ?? 0,
+        saver: run.dataSaver,
+        long,
+      },
     };
     run.record = rec;
     if (!opts.quick) addRecord(rec);

@@ -43,6 +43,8 @@ export interface TestRecord {
   upSamples?: Sample[];
   latency?: LatencyStats;
   source: 'cloudflare' | 'mlab' | 'quick';
+  /** how it was measured, shown next to the result */
+  method?: { warmDownMs: number; warmUpMs: number; durDownMs: number; durUpMs: number; streamsDown: number; streamsUp: number; saver: boolean; long: boolean };
 }
 
 export interface PlanInfo {
