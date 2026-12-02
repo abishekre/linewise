@@ -149,3 +149,63 @@ export function fmtBytes(b: number): string {
   if (b >= 1e6) return `${(b / 1e6).toFixed(0)} MB`;
   return `${(b / 1e3).toFixed(0)} KB`;
 }
+
+// ---------------------------------------------------------------------------------------------
+// One score out of 100, for people who want a single number and for comparing runs.
+// Each part maps a metric onto 0–100 on a log scale (doubling speed matters more at 5 Mbps than
+// at 500), then a weighted sum. Lag under load carries the most weight, because it is what
+// people actually feel during games and calls.
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+/** 1 at or better than `best`, 0 at or worse than `worst`, log-interpolated between. */
+export const logScore = (v: number, best: number, worst: number) => {
+  if (!Number.isFinite(v)) return 0;
+  const lv = Math.log(Math.max(v, 1e-3));
+  return clamp01((lv - Math.log(worst)) / (Math.log(best) - Math.log(worst)));
+};
+
+export const SCORE_WEIGHTS = { down: 0.25, up: 0.15, ping: 0.15, jitter: 0.15, load: 0.3 } as const;
+
+export interface Score {
+  score: number;
+  level: Level;
+  parts: Record<keyof typeof SCORE_WEIGHTS, number>;
+}
+
+export function scoreLevel(score: number): Level {
+  return score >= 90 ? 'great' : score >= 75 ? 'good' : score >= 55 ? 'ok' : score >= 35 ? 'poor' : 'bad';
+}
+
+export function connectionScore(m: Metrics): Score {
+  const b = bufferbloat(m);
+  const parts = {
+    down: logScore(m.down, 200, 1),
+    up: m.up == null ? logScore(m.down / 4, 100, 0.5) : logScore(m.up, 100, 0.5),
+    ping: logScore(m.idle, 15, 250),
+    jitter: logScore(m.jitter, 2, 60),
+    load: b ? logScore(Math.max(b.added, 1), 5, 400) : logScore(m.jitter * 3, 5, 400),
+  };
+  const sum = (Object.keys(SCORE_WEIGHTS) as (keyof typeof SCORE_WEIGHTS)[]).reduce((s, k) => s + SCORE_WEIGHTS[k] * parts[k], 0);
+  const score = Math.round(sum * 100);
+  return { score, level: scoreLevel(score), parts: Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, Math.round(v * 100)])) as Score['parts'] };
+}
+
+/** "Strongest" and "weakest" use for the one-line result card. */
+export function extremes(m: Metrics): { best: UseGrade; worst: UseGrade } {
+  const g = useCaseGrades(m);
+  const rank = (u: UseGrade) => LEVELS.indexOf(u.level);
+  const best = [...g].sort((a, b) => rank(b) - rank(a))[0];
+  const worstU = [...g].sort((a, b) => rank(a) - rank(b))[0];
+  return { best, worst: worstU };
+}
+
+/** Plain-words translation of a download speed. */
+export function speedMeans(down: number): string {
+  if (!Number.isFinite(down) || down <= 0) return '';
+  const movieMin = (2000 * 8) / down / 60; // 2 GB HD movie
+  const streams = Math.floor(down / 25);
+  const movie = `a 2 GB movie in ${fmtDuration(movieMin * 60)}`;
+  if (streams >= 2) return `${movie}, or 4K on ${streams > 8 ? 'more than 8' : streams} screens at once`;
+  if (streams === 1) return `${movie}, or 4K on one screen`;
+  return `${movie}; HD video on one screen`;
+}
