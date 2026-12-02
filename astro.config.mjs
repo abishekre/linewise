@@ -3,7 +3,7 @@ import svelte from '@astrojs/svelte';
 
 // Fully static output: Vercel serves it from the edge with no functions needed.
 export default defineConfig({
-  site: 'https://linewise.vercel.app',
+  site: 'https://linewise.pages.dev',
   integrations: [svelte()],
   build: {
     // Lite page must arrive in one round trip, so its CSS is inlined.

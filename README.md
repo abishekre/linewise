@@ -33,15 +33,18 @@ npm test           # 38 unit tests: parsers, grading, advisor, ISP verdict, insi
 npm run e2e        # 12 Playwright tests (desktop + mobile) using your installed Chrome
 ```
 
-## Deploy to Vercel
+## Deploy (free): Cloudflare Pages
+
+The site is fully static, and the speed-test bytes come from Cloudflare's and M-Lab's servers, never from your host. A visit only downloads the app itself: about 8 KB for the lite page and roughly 150 KB for the lab. Cloudflare Pages' free plan has **no bandwidth cap** and allows commercial use (ads, donations), so the app stays free to run however popular it gets.
 
 1. Push this folder to a GitHub repo.
-2. On vercel.com: **Add New → Project → import the repo**. Vercel detects Astro, so leave the defaults (`npm run build`, output `dist`).
-3. Or from the terminal: `npx vercel` (preview), then `npx vercel --prod`.
+2. On dash.cloudflare.com, go to **Workers & Pages → Create → Pages → Connect to Git** and pick the repo.
+3. Set the build command to `npm run build` and the output directory to `dist`. Under **Environment variables**, add `NODE_VERSION` = `22`.
+4. Deploy. You get `https://<project>.pages.dev`. If that name isn't `linewise`, update `site` in `astro.config.mjs`.
 
-`vercel.json` sets long-lived caching for hashed assets, a CSP and security headers. There are no serverless functions: the site is fully static, so the free tier covers it. Test traffic goes to Cloudflare and M-Lab, never to Vercel, so your bandwidth quota isn't touched.
+`public/_headers` sets long-lived caching for hashed assets, a CSP and security headers.
 
-If you use your own domain, update `site` in `astro.config.mjs`.
+**Vercel also works:** import the repo and keep the defaults; `vercel.json` carries the same headers. The Hobby plan includes 100 GB a month, which is roughly 600k lab visits, but it is for non-commercial use only.
 
 ## How the measurement works
 

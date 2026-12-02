@@ -1,0 +1,15 @@
+# Cloudflare Pages response headers (same rules as vercel.json).
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; worker-src 'self'; connect-src 'self' https://speed.cloudflare.com https://ipinfo.io https://api64.ipify.org https://api6.ipify.org https://cloudflare-dns.com https://dns.google https://locate.measurementlab.net wss://*.measurement-lab.org https://*.amazonaws.com https:; frame-ancestors 'none'
+
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/oui/*
+  Cache-Control: public, max-age=2592000
+
+/sw.js
+  Cache-Control: no-cache
