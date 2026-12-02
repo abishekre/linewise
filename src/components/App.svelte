@@ -7,7 +7,7 @@
   import IspScreen from './screens/IspScreen.svelte';
   import ToolsScreen from './screens/ToolsScreen.svelte';
   import { app, load, save } from '../lib/store.svelte';
-  import { refreshMeta, run, running } from '../lib/runner.svelte';
+  import { net, refreshMeta, run, running } from '../lib/runner.svelte';
 
   const ROUTES = [
     { id: 'test', label: 'Test', icon: 'pulse' },
@@ -38,6 +38,15 @@
     addEventListener('offline', () => (online = false));
     load().then(() => applyTheme());
     refreshMeta().catch(() => {});
+    // Re-identify the network when it changes (Android reports it) or when the user comes back.
+    const recheck = () => refreshMeta().catch(() => {});
+    const conn = (navigator as any).connection;
+    conn?.addEventListener?.('change', recheck);
+    addEventListener('online', recheck);
+    const onVis = () => {
+      if (!document.hidden && Date.now() - net.at > 15_000) recheck();
+    };
+    document.addEventListener('visibilitychange', onVis);
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
     return () => removeEventListener('hashchange', onHash);
   });
@@ -60,7 +69,7 @@
     save();
   }
 
-  const connLabel = $derived(app.meta?.isp ? app.meta.isp : app.meta?.ip ? app.meta.ip : 'Detecting…');
+  const connLabel = $derived(net.loading ? 'Checking network…' : app.meta?.isp ? app.meta.isp : app.meta?.ip ? app.meta.ip : 'Detecting…');
 </script>
 
 <div class="shell">
@@ -99,7 +108,7 @@
       linewise
     </a>
     <div class="row" style="gap:6px">
-      <span class="chip"><i class="dot" class:off={!online}></i>{online ? (app.meta?.isp ?? '…') : 'Offline'}</span>
+      <span class="chip" class:checking={net.loading}><i class="dot" class:off={!online}></i>{online ? connLabel : 'Offline'}</span>
       <button class="btn ghost sm theme" onclick={cycleTheme} aria-label="Toggle theme"><Icon name="sun" size={16} class="i-sun" /><Icon name="moon" size={16} class="i-moon" /></button>
     </div>
   </header>
@@ -168,6 +177,7 @@
   .conn .isp { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--st-great); flex: none; margin-top: 6px; box-shadow: 0 0 0 3px color-mix(in oklab, var(--st-great) 22%, transparent); }
   .chip .dot { margin-top: 0; }
+  .checking .dot { animation: blink 1s ease-in-out infinite; }
   .dot.off { background: var(--st-bad); box-shadow: 0 0 0 3px color-mix(in oklab, var(--st-bad) 22%, transparent); }
   .live { width: 6px; height: 6px; border-radius: 50%; background: var(--acc); margin-left: auto; animation: blink 1.2s ease-in-out infinite; }
   @keyframes blink { 50% { opacity: 0.25; } }

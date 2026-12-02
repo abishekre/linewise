@@ -78,6 +78,7 @@
 </header>
 
 <div class="grid">
+  <div class="col">
   <section class="panel pad stack gap-2">
     <div class="row between">
       <div><h2 class="h2">Latency to the world</h2><p class="small muted">Round trip to cloud regions where game servers and apps live.</p></div>
@@ -96,6 +97,25 @@
     <p class="small muted">Under 40 ms feels instant in games; above 150 ms you notice it. Measured over HTTPS, so slightly higher than an in-game ping.</p>
   </section>
 
+  <section class="panel pad stack gap-2">
+    <div class="row between"><h2 class="h2">My connection</h2><button class="btn ghost sm" onclick={() => refreshMeta()}><Icon name="refresh" size={15} /> Refresh</button></div>
+    <dl class="kv">
+      <dt>Public IPv4</dt><dd>{app.meta?.ip ?? '…'}</dd>
+      <dt>IPv6</dt><dd>{app.meta ? (app.meta.ipv6 ?? 'Not available') : '…'}</dd>
+      <dt>ISP</dt><dd>{app.meta?.isp ?? '…'} {app.meta?.asn ?? ''}</dd>
+      <dt>Approx. location</dt><dd>{[app.meta?.city, app.meta?.region, app.meta?.country].filter(Boolean).join(', ') || '…'}</dd>
+      <dt>Reverse DNS</dt><dd>{app.meta?.hostname ?? '—'}</dd>
+      <dt>Nearest Cloudflare edge</dt><dd>{app.meta?.colo ?? '—'}</dd>
+      <dt>HTTP / TLS</dt><dd>{app.meta?.http ?? '—'} · {app.meta?.tls ?? '—'}</dd>
+      <dt>VPN hint</dt><dd>{app.meta?.warp ? 'WARP on' : app.meta?.timezoneMismatch ? 'IP timezone differs from device: VPN or proxy likely' : 'None detected'}</dd>
+      <dt>Browser network info</dt><dd>{ni?.supported ? `${ni.kind}, ${ni.effective ?? '?'}, ~${ni.downlink ?? '?'} Mbps est., ${ni.rtt ?? '?'} ms est.${ni.saveData ? ', data saver on' : ''}` : 'Not exposed by this browser'}</dd>
+      <dt>Device</dt><dd>{dev ? `${dev.os} · ${dev.browser} · ${dev.cores ?? '?'} cores${dev.memory ? ` · ≥${dev.memory} GB RAM` : ''}` : ''}</dd>
+      <dt>Screen</dt><dd>{dev?.screen}{dev?.touch ? ' · touch' : ''}</dd>
+    </dl>
+    <p class="small muted">Location is estimated from your IP by ipinfo.io and is usually your ISP's nearest hub, not your home.</p>
+  </section>
+  </div>
+  <div class="col">
   <section class="stack gap-3">
     <div class="panel pad stack gap-2">
       <div class="row between">
@@ -137,24 +157,6 @@
     </div>
   </section>
 
-  <section class="panel pad stack gap-2">
-    <div class="row between"><h2 class="h2">My connection</h2><button class="btn ghost sm" onclick={() => refreshMeta()}><Icon name="refresh" size={15} /> Refresh</button></div>
-    <dl class="kv">
-      <dt>Public IPv4</dt><dd>{app.meta?.ip ?? '…'}</dd>
-      <dt>IPv6</dt><dd>{app.meta ? (app.meta.ipv6 ?? 'Not available') : '…'}</dd>
-      <dt>ISP</dt><dd>{app.meta?.isp ?? '…'} {app.meta?.asn ?? ''}</dd>
-      <dt>Approx. location</dt><dd>{[app.meta?.city, app.meta?.region, app.meta?.country].filter(Boolean).join(', ') || '…'}</dd>
-      <dt>Reverse DNS</dt><dd>{app.meta?.hostname ?? '—'}</dd>
-      <dt>Nearest Cloudflare edge</dt><dd>{app.meta?.colo ?? '—'}</dd>
-      <dt>HTTP / TLS</dt><dd>{app.meta?.http ?? '—'} · {app.meta?.tls ?? '—'}</dd>
-      <dt>VPN hint</dt><dd>{app.meta?.warp ? 'WARP on' : app.meta?.timezoneMismatch ? 'IP timezone differs from device: VPN or proxy likely' : 'None detected'}</dd>
-      <dt>Browser network info</dt><dd>{ni?.supported ? `${ni.kind}, ${ni.effective ?? '?'}, ~${ni.downlink ?? '?'} Mbps est., ${ni.rtt ?? '?'} ms est.${ni.saveData ? ', data saver on' : ''}` : 'Not exposed by this browser'}</dd>
-      <dt>Device</dt><dd>{dev ? `${dev.os} · ${dev.browser} · ${dev.cores ?? '?'} cores${dev.memory ? ` · ≥${dev.memory} GB RAM` : ''}` : ''}</dd>
-      <dt>Screen</dt><dd>{dev?.screen}{dev?.touch ? ' · touch' : ''}</dd>
-    </dl>
-    <p class="small muted">Location is estimated from your IP by ipinfo.io and is usually your ISP's nearest hub, not your home.</p>
-  </section>
-
   <section class="stack gap-3">
     <div class="panel pad stack gap-2">
       <h2 class="h2">What a website can't see</h2>
@@ -162,7 +164,7 @@
     </div>
     <div class="panel pad stack gap-2">
       <h2 class="h2">Your data</h2>
-      <p class="small muted">{app.history.length} tests, {app.devices.length} device groups, {app.rooms.length} rooms, stored only in this browser.</p>
+      <p class="small muted">{app.history.length} {app.history.length === 1 ? 'test' : 'tests'}, {app.stability.length} stability {app.stability.length === 1 ? 'check' : 'checks'}, {app.devices.length} device {app.devices.length === 1 ? 'group' : 'groups'}, {app.rooms.length} {app.rooms.length === 1 ? 'room' : 'rooms'}, stored only in this browser.</p>
       <div class="row">
         <button class="btn sm" onclick={download}><Icon name="down" size={15} /> Export</button>
         <button class="btn sm" onclick={() => fileInput.click()}><Icon name="up" size={15} /> Import</button>
@@ -177,11 +179,13 @@
       {#if msg}<p class="small muted">{msg}</p>{/if}
     </div>
   </section>
+  </div>
 </div>
 
 <style>
   header { margin-bottom: 22px; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
   .regions { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 9px; margin-top: 8px; }
   .regions li { display: grid; grid-template-columns: 170px 1fr 64px; gap: 12px; align-items: center; }
   .track { height: 6px; border-radius: 3px; background: var(--bg-3); overflow: hidden; }

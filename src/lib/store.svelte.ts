@@ -1,6 +1,6 @@
 import { get, set } from 'idb-keyval';
 import type { WifiScan } from './parsers/wifi';
-import type { ConnKind, DeviceEntry, NetDevice, NetMeta, PlanInfo, Profile, RoomRecord, TestRecord } from './types';
+import type { ConnKind, DeviceEntry, NetDevice, NetMeta, PlanInfo, Profile, RoomRecord, StabilityRecord, TestRecord } from './types';
 
 interface Persisted {
   profile: Profile;
@@ -14,6 +14,9 @@ interface Persisted {
   lanAt: number | null;
   connOverride: ConnKind | null;
   theme: 'system' | 'dark' | 'light';
+  stability: StabilityRecord[];
+  /** result card: evidence expanded by default (remembered) */
+  showEvidence: boolean;
 }
 
 const DEFAULTS: Persisted = {
@@ -28,6 +31,8 @@ const DEFAULTS: Persisted = {
   lanAt: null,
   connOverride: null,
   theme: 'system',
+  stability: [],
+  showEvidence: false,
 };
 
 const KEY = 'linewise:v1';
@@ -66,6 +71,11 @@ function importLite() {
 
 export function addRecord(r: TestRecord) {
   app.history = [r, ...app.history].slice(0, 300);
+  save();
+}
+
+export function addStability(r: StabilityRecord) {
+  app.stability = [r, ...app.stability].slice(0, 40);
   save();
 }
 

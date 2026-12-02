@@ -255,3 +255,21 @@ export function columns(probes: Probe[], totalMs: number, n: number): Column[] {
   });
   return cols;
 }
+
+/** "m:ss" (or "h:mm:ss") for elapsed time. */
+export function fmtClock(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  const mm = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, '0');
+  return s >= 3600 ? `${Math.floor(s / 3600)}:${String(mm).padStart(2, '0')}:${ss}` : `${mm}:${ss}`;
+}
+
+/** One sentence for the top of the result. */
+export function stabilityHeadline(s: StabilityStats): string {
+  const mins = s.durationMs >= 90_000 ? `${Math.round(s.durationMs / 60000)} minutes` : `${Math.round(s.durationMs / 1000)} seconds`;
+  if (s.drops.length) return `Unstable: the connection dropped ${s.drops.length} time${s.drops.length > 1 ? 's' : ''} in ${mins}.`;
+  if (s.lossPct >= 1) return `Mostly up, but ${s.lossPct.toFixed(1)}% of requests got no answer: expect glitches in calls and games.`;
+  if (s.spikePct >= 2) return `Connected throughout, with ${s.spikes} lag spike${s.spikes > 1 ? 's' : ''} in ${mins}.`;
+  if (s.jitter >= 15) return `No drops, but ping wobbled by ±${Math.round(s.jitter)} ms.`;
+  return `Rock steady for ${mins}: every request answered, ping held near ${Math.round(s.median)} ms.`;
+}

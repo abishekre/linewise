@@ -49,6 +49,12 @@ export interface GuidedResult {
 
 const isOk = (l: Level) => l === 'great' || l === 'good';
 
+/** The fix for lag under load depends on where the queue is. */
+const bloatFix = (conn: ConnKind) =>
+  conn === 'cellular'
+    ? 'On mobile data the queue is in the mobile network, so no setting fixes it. Pause updates and downloads on this phone during calls and games, or use Wi-Fi.'
+    : 'Turn on QoS / Smart Queue (SQM) in your router, set to about 90% of your plan speed, so calls and games skip ahead of downloads.';
+
 export function guidedVerdict(i: GuidedInput): GuidedResult {
   const { m, conn, stab } = i;
   const g = Object.fromEntries(useCaseGrades(m).map((u) => [u.id, u])) as Record<string, ReturnType<typeof useCaseGrades>[number]>;
@@ -62,6 +68,18 @@ export function guidedVerdict(i: GuidedInput): GuidedResult {
     const pct = plan ? (m.down / plan) * 100 : null;
     let level: Level = g.browsing.level;
     let headline: string;
+    if (conn === 'cellular') {
+      const lvl: Level = m.down >= 25 ? 'good' : m.down >= 10 ? 'ok' : 'poor';
+      return {
+        level: lvl,
+        headline: `${Math.round(m.down)} Mbps on mobile data right now${m.down < 10 ? ', which is slow for today\'s apps' : ''}.`,
+        findings: [
+          { severity: m.down < 10 ? 'fix' : 'tip', title: 'Mobile speed depends on where you stand', body: 'Near a window or outdoors is often twice as fast. If a nearby spot is much better, it is the signal, not the plan. Your home broadband plan does not apply to mobile data.' },
+          ...(b && b.added >= 60 ? [{ severity: 'tip' as const, title: `Lag jumps +${Math.round(b.added)} ms when busy`, body: bloatFix(conn) }] : []),
+        ],
+        next: [{ label: 'Compare with Wi-Fi', href: '#/home/rooms' }],
+      };
+    }
     if (pct != null && pct < 50) {
       level = pct < 25 ? 'bad' : 'poor';
       headline = `You're getting ${Math.round(pct)}% of the ${plan} Mbps you pay for.`;
@@ -74,7 +92,7 @@ export function guidedVerdict(i: GuidedInput): GuidedResult {
     } else if (b && b.added >= 60) {
       level = b.added >= 200 ? 'poor' : 'ok';
       headline = `Speed is fine, but the line clogs when busy (+${Math.round(b.added)} ms).`;
-      findings.push({ severity: 'fix', title: 'Turn on QoS / Smart Queue in your router', body: 'Pages feel slow because every request waits behind big downloads in the router\'s queue. QoS (or SQM) set to about 90% of your plan speed fixes it on most routers.' });
+      findings.push({ severity: 'fix', title: 'Requests wait behind downloads', body: `Pages feel slow because every request queues behind big transfers. ${bloatFix(conn)}` });
     } else if (m.down < 10) {
       level = 'poor';
       headline = `${m.down.toFixed(1)} Mbps is slow for today's apps.`;
@@ -94,7 +112,7 @@ export function guidedVerdict(i: GuidedInput): GuidedResult {
     if (stab?.drops.length) issues.push({ severity: 'fix', title: `The connection dropped ${stab.drops.length} time${stab.drops.length > 1 ? 's' : ''} in a minute`, body: wifi ? 'That freezes calls outright. On Wi-Fi it is usually a weak signal or interference: move closer, switch to 5 GHz or use a cable for important calls.' : 'That freezes calls outright. Run this a few more times; repeated drops on a cable are a line fault the ISP must fix.' });
     if (stab && stab.lossPct >= 1) issues.push({ severity: 'fix', title: `${stab.lossPct.toFixed(1)}% of probes lost`, body: 'Lost packets make voices robotic and video freeze for a moment. Above 1% is noticeable.' });
     if ((m.up ?? 0) < 3) issues.push({ severity: 'fix', title: `Upload is only ${(m.up ?? 0).toFixed(1)} Mbps`, body: 'Your camera needs about 3 Mbps up for HD. Turn video off when the call stutters, or ask your ISP for a plan with faster upload.' });
-    if (b && b.added >= 60) issues.push({ severity: 'fix', title: `Delay jumps +${Math.round(b.added)} ms when others use the internet`, body: 'If calls freeze when someone streams or downloads, this is why. Turn on QoS / Smart Queue in the router.' });
+    if (b && b.added >= 60) issues.push({ severity: 'fix', title: `Delay jumps +${Math.round(b.added)} ms when the connection is busy`, body: `If calls freeze when something else is downloading, this is why. ${bloatFix(conn)}` });
     if (stab && stab.jitter >= 25) issues.push({ severity: 'tip', title: `Ping wobbles ±${Math.round(stab.jitter)} ms`, body: 'Call apps buffer some jitter, but this much causes choppy audio. Usually Wi-Fi interference.' });
     const level: Level = issues.some((f) => f.severity === 'fix') ? (stab?.drops.length || (stab?.lossPct ?? 0) > 3 ? 'bad' : 'poor') : g.calls.level;
     const headline = issues.length ? `Calls ${level === 'bad' ? 'will freeze' : 'may stutter'} on this connection. Main cause: ${issues[0].title.toLowerCase()}.` : 'Calls should be smooth right now: no drops, no lost audio, enough upload.';
@@ -109,7 +127,7 @@ export function guidedVerdict(i: GuidedInput): GuidedResult {
     const reg = (i.regions ?? []).filter((r) => r.ms != null).sort((a, b2) => a.ms! - b2.ms!);
     const best = reg[0];
     if (stab?.drops.length) issues.push({ severity: 'fix', title: `${stab.drops.length} disconnect${stab.drops.length > 1 ? 's' : ''} in a minute`, body: wifi ? 'Games drop the match on these. Use a cable for gaming if at all possible; Wi-Fi drops are rarely the ISP.' : 'On a cable this is a line fault. Repeat the check; if drops recur, raise it with the ISP with the times.' });
-    if (b && b.added >= 30) issues.push({ severity: b.added >= 60 ? 'fix' : 'tip', title: `Lag spikes +${Math.round(b.added)} ms when someone else uses the internet`, body: 'The #1 cause of "fine alone, laggy in the evening". Turn on QoS / Smart Queue (SQM) in your router to keep game packets ahead of downloads.' });
+    if (b && b.added >= 30) issues.push({ severity: b.added >= 60 ? 'fix' : 'tip', title: `Lag spikes +${Math.round(b.added)} ms when the connection is busy`, body: `The #1 cause of "fine alone, laggy when others are online". ${bloatFix(conn)}` });
     if (stab && stab.spikePct >= 2) issues.push({ severity: 'tip', title: `${stab.spikes} lag spikes in a minute`, body: `Pings jumped above ${Math.round(stab.spikeAt)} ms. ${wifi ? 'On Wi-Fi this is usually interference; a cable fixes it.' : 'Check for downloads or cloud backups on other devices.'}` });
     if (m.jitter > 10 || (stab && stab.jitter > 10)) issues.push({ severity: 'tip', title: `Ping wobbles ±${Math.round(Math.max(m.jitter, stab?.jitter ?? 0))} ms`, body: 'This feels like rubber-banding. Wi-Fi is the usual culprit; a cable typically brings jitter under 2 ms.' });
     if (best && best.ms! > 60) issues.push({ severity: 'tip', title: `Nearest game region is ${Math.round(best.ms!)} ms away`, body: 'Distance sets a floor no setting can fix. Pick the closest server region in your game.' });

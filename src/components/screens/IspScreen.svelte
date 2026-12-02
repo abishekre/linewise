@@ -1,17 +1,21 @@
 <script lang="ts">
   import Icon from '../ui/Icon.svelte';
-  import { ispReport } from '../../lib/analysis/isp';
+  import { ispReport, ispTests } from '../../lib/analysis/isp';
   import { fmtMbps } from '../../lib/analysis/grade';
   import { app, removeRecord, save } from '../../lib/store.svelte';
   import type { TestRecord } from '../../lib/types';
 
   const rep = $derived(ispReport(app.history, app.plan));
-  const tests = $derived(app.history.filter((h) => h.source !== 'quick'));
+  // Judge only tests on this provider's line: mobile-data tests and other networks would skew it.
+  const tests = $derived(ispTests(app.history, app.plan));
+  const left = $derived(app.history.filter((h) => h.source !== 'quick').length - tests.length);
   const chron = $derived([...tests].reverse().slice(-60));
   const connName: Record<TestRecord['conn'], string> = { wifi: 'Wi-Fi', cellular: 'Mobile', ethernet: 'Cable', unknown: '—' };
 
   // --- history chart (single series + advertised reference line)
-  const W = 640, H = 200, P = { l: 40, r: 12, t: 14, b: 26 };
+  // Chart is drawn at its real pixel width so axis text stays readable on phones.
+  let W = $state(640);
+  const H = 200, P = { l: 40, r: 12, t: 14, b: 26 };
   const maxV = $derived(niceMax(Math.max(10, app.plan.down ?? 0, ...chron.map((t) => t.down))));
   function niceMax(v: number) { const s = [10, 25, 50, 100, 150, 200, 300, 500, 1000, 1500, 2000, 5000]; return s.find((x) => x >= v * 1.1) ?? v; }
   const xs = (i: number) => P.l + (chron.length <= 1 ? (W - P.l - P.r) / 2 : (i / (chron.length - 1)) * (W - P.l - P.r));
@@ -57,7 +61,7 @@
   <section class="panel pad stack gap-2">
     <h2 class="h3">What you pay for</h2>
     <div class="plan">
-      <label class="field"><span>Provider</span><input class="input" bind:value={app.plan.isp} onchange={save} placeholder={app.meta?.isp ?? 'e.g. JioFiber'} /></label>
+      <label class="field wide"><span>Provider</span><input class="input" bind:value={app.plan.isp} onchange={save} placeholder={app.meta?.isp ?? 'e.g. JioFiber'} /></label>
       <label class="field"><span>Download (Mbps)</span><input class="input num" type="number" inputmode="numeric" bind:value={app.plan.down} onchange={save} placeholder="100" /></label>
       <label class="field"><span>Upload (Mbps)</span><input class="input num" type="number" inputmode="numeric" bind:value={app.plan.up} onchange={save} placeholder="100" /></label>
       <label class="field"><span>Price / month (₹)</span><input class="input num" type="number" inputmode="numeric" bind:value={app.plan.priceMonthly} onchange={save} placeholder="799" /></label>
@@ -77,7 +81,8 @@
   <div class="charts">
     <section class="panel pad">
       <div class="row between"><h2 class="h3">Download over time</h2>{#if app.plan.down}<span class="small muted"><i class="refkey"></i> Plan speed</span>{/if}</div>
-      <svg viewBox="0 0 {W} {H}" class="hist" role="img" aria-label="Download speed history, {chron.length} tests">
+      <div class="histwrap" bind:clientWidth={W}>
+      <svg viewBox="0 0 {W} {H}" width={W} height={H} class="hist" role="img" aria-label="Download speed history, {chron.length} tests">
         {#each [0, 0.25, 0.5, 0.75, 1] as f}
           <line x1={P.l} x2={W - P.r} y1={ys(maxV * f)} y2={ys(maxV * f)} class="grid" />
           <text x={P.l - 8} y={ys(maxV * f) + 4} text-anchor="end" class="axis">{Math.round(maxV * f)}</text>
@@ -103,6 +108,7 @@
           </g>
         {/if}
       </svg>
+      </div>
       <p class="small muted">Hollow dots: Wi-Fi or mobile tests (affected by signal). Solid: cable.</p>
     </section>
 
@@ -122,7 +128,7 @@
   </div>
 
   <section class="panel pad">
-    <h2 class="h3">All tests</h2>
+    <h2 class="h3">Tests on {app.plan.isp || "this line"}</h2>{#if left > 0}<p class="small muted">{left} other {left === 1 ? "test" : "tests"} (mobile data or another network) left out of this verdict.</p>{/if}
     <table class="log">
       <thead><tr><th>When</th><th>Over</th><th class="r">Down</th><th class="r">Up</th><th class="r">Ping</th><th class="r hide">Load +</th><th></th></tr></thead>
       <tbody>
@@ -150,7 +156,10 @@
 
 <style>
   header { margin-bottom: 22px; }
-  .layout { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; align-items: start; margin-bottom: 16px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: stretch; margin-bottom: 16px; }
+  .wide { grid-column: 1 / -1; }
+  .histwrap { width: 100%; min-width: 0; }
+  .histwrap svg { display: block; max-width: 100%; }
   .verdict { box-shadow: inset 3px 0 0 var(--tone); }
   .verdict[data-tone='great'] { --tone: var(--st-great); }
   .verdict[data-tone='ok'] { --tone: var(--st-ok); }

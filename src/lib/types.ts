@@ -1,4 +1,5 @@
 import type { LatencyStats, Sample } from './engine/speed';
+import type { Column, Drop } from './analysis/stability';
 
 export type ConnKind = 'wifi' | 'cellular' | 'ethernet' | 'unknown';
 export type Profile = 'gamer' | 'wfh' | 'creator' | 'household' | 'light';
@@ -77,4 +78,28 @@ export interface NetDevice {
   isGateway?: boolean;
   name?: string;
   kind?: string; // guessed category key
+}
+
+/** A finished stability run, kept small: summary figures plus a binned timeline for the chart. */
+export interface StabilityRecord {
+  id: string;
+  at: number;
+  conn: ConnKind;
+  durationMs: number;
+  intervalMs: number;
+  probes: number;
+  score: number;
+  lossPct: number;
+  drops: Drop[];
+  median: number;
+  jitter: number;
+  spikes: number;
+  spikeAt: number;
+  highestMs: number | null;
+  highestT: number | null;
+  longestStableMs: number;
+  /** wall-clock span of the run, including paused gaps */
+  spanMs: number;
+  gaps: { t: number; dur: number }[];
+  cols: Column[];
 }

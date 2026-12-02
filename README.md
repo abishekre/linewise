@@ -29,8 +29,8 @@ npm install
 npm run dev        # http://localhost:4321  (lite at /, lab at /app/)
 npm run build      # also generates /public/oui and /public/vendor/ndt7, then checks the lite budget
 npm run preview
-npm test           # 38 unit tests: parsers, grading, advisor, ISP verdict, insights
-npm run e2e        # 12 Playwright tests (desktop + mobile) using your installed Chrome
+npm test           # 62 unit tests: parsers, grading, score, stability, guided checks, advisor, ISP verdict, insights
+npm run e2e        # 16 Playwright tests (desktop + mobile) using your installed Chrome
 ```
 
 ## Deploy (free): Cloudflare Pages

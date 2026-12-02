@@ -61,67 +61,72 @@ export function runStability(o: StabilityRunOpts): Promise<void> {
     performance.setResourceTimingBufferSize(8000);
   } catch {}
 
-  return new Promise<void>((resolve) => {
-    const t0 = performance.now();
-    let active = 0; // visible time elapsed
-    let lastTick = t0;
-    let hiddenAt: number | null = document.hidden ? t0 : null;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let next = t0;
-    const pending = new Set<Promise<unknown>>();
+  // Warm-up: the first request pays for DNS, TCP and TLS, which would read as a fake spike.
+  return probeOnce(base, timeout * 2, o.signal).then(() => loop());
 
-    let ended = false;
-    const finish = async () => {
-      if (ended) return;
-      ended = true;
-      clearTimeout(timer);
-      document.removeEventListener('visibilitychange', onVis);
-      await Promise.race([Promise.allSettled([...pending]), new Promise((r) => setTimeout(r, timeout + 100))]);
-      resolve();
-    };
+  function loop() {
+    return new Promise<void>((resolve) => {
+      const t0 = performance.now();
+      let active = 0; // visible time elapsed
+      let lastTick = t0;
+      let hiddenAt: number | null = document.hidden ? t0 : null;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let next = t0;
+      const pending = new Set<Promise<unknown>>();
 
-    const fire = () => {
-      if (ended) return;
-      const now = performance.now();
-      if (hiddenAt == null) active += now - lastTick;
-      lastTick = now;
-      o.onTick?.(active);
-      if (o.signal.aborted || (o.durationMs > 0 && active >= o.durationMs)) return void finish();
-      if (hiddenAt == null) {
-        const t = now - t0;
-        const p = probeOnce(base, timeout, o.signal).then((ms) => {
-          if (ms !== 'skip') o.onProbe({ t, ms });
-        });
-        pending.add(p);
-        p.finally(() => pending.delete(p));
-      }
-      // Self-correcting schedule so probes stay on a steady beat.
-      next += interval;
-      timer = setTimeout(fire, Math.max(0, next - performance.now()));
-    };
-
-    const onVis = () => {
-      const now = performance.now();
-      if (document.hidden) {
-        if (hiddenAt == null) {
-          active += now - lastTick;
-          lastTick = now;
-          hiddenAt = now;
-        }
-      } else if (hiddenAt != null) {
-        o.onGap?.({ t: hiddenAt - t0, dur: now - hiddenAt });
-        hiddenAt = null;
-        lastTick = now;
-        next = now;
+      let ended = false;
+      const finish = async () => {
+        if (ended) return;
+        ended = true;
         clearTimeout(timer);
-        fire();
-      }
-    };
-    document.addEventListener('visibilitychange', onVis);
-    o.signal.addEventListener('abort', () => {
-      clearTimeout(timer);
-      void finish();
-    }, { once: true });
-    fire();
-  });
+        document.removeEventListener('visibilitychange', onVis);
+        await Promise.race([Promise.allSettled([...pending]), new Promise((r) => setTimeout(r, timeout + 100))]);
+        resolve();
+      };
+
+      const fire = () => {
+        if (ended) return;
+        const now = performance.now();
+        if (hiddenAt == null) active += now - lastTick;
+        lastTick = now;
+        o.onTick?.(active);
+        if (o.signal.aborted || (o.durationMs > 0 && active >= o.durationMs)) return void finish();
+        if (hiddenAt == null) {
+          const t = now - t0;
+          const p = probeOnce(base, timeout, o.signal).then((ms) => {
+            if (ms !== 'skip') o.onProbe({ t, ms });
+          });
+          pending.add(p);
+          p.finally(() => pending.delete(p));
+        }
+        // Self-correcting schedule so probes stay on a steady beat.
+        next += interval;
+        timer = setTimeout(fire, Math.max(0, next - performance.now()));
+      };
+
+      const onVis = () => {
+        const now = performance.now();
+        if (document.hidden) {
+          if (hiddenAt == null) {
+            active += now - lastTick;
+            lastTick = now;
+            hiddenAt = now;
+          }
+        } else if (hiddenAt != null) {
+          o.onGap?.({ t: hiddenAt - t0, dur: now - hiddenAt });
+          hiddenAt = null;
+          lastTick = now;
+          next = now;
+          clearTimeout(timer);
+          fire();
+        }
+      };
+      document.addEventListener('visibilitychange', onVis);
+      o.signal.addEventListener('abort', () => {
+        clearTimeout(timer);
+        void finish();
+      }, { once: true });
+      fire();
+    });
+  }
 }

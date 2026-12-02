@@ -33,8 +33,22 @@ const isEvening = (ts: number) => {
  * One test proves nothing about an ISP. We need several, ideally at different times of day,
  * and we discount Wi-Fi tests because a weak signal looks exactly like a bad ISP.
  */
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+/** "Kerala Vision Broad Band" vs "Kerala Vision Broadband Pvt" → same provider. */
+export function sameIsp(a?: string, b?: string): boolean {
+  if (!a || !b) return true; // unknown: don't exclude
+  const x = norm(a);
+  const y = norm(b);
+  return x.includes(y) || y.includes(x) || x.slice(0, 8) === y.slice(0, 8);
+}
+
+/** Tests that say something about this provider's home line. */
+export function ispTests(history: TestRecord[], plan: PlanInfo): TestRecord[] {
+  return history.filter((t) => t.source !== 'quick' && t.conn !== 'cellular' && sameIsp(t.isp, plan.isp));
+}
+
 export function ispReport(history: TestRecord[], plan: PlanInfo): IspReport {
-  const tests = history.filter((t) => t.source !== 'quick'); // room-survey quick tests are too short to judge an ISP
+  const tests = ispTests(history, plan); // room-survey quick tests are too short; mobile data is another network
   const wired = tests.filter((t) => t.conn === 'ethernet');
   const wifi = tests.filter((t) => t.conn === 'wifi' || t.conn === 'unknown');
   const pool = wired.length >= 3 ? wired : tests.filter((t) => t.conn !== 'cellular');

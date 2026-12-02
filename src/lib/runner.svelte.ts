@@ -18,6 +18,8 @@ export const run = $state({
   dataSaver: false,
   durDown: 12000,
   durUp: 10000,
+  /** the page was hidden mid-test: browsers throttle hidden tabs, so the numbers may read low */
+  wasHidden: false,
 });
 
 let ctrl: AbortController | null = null;
@@ -28,9 +30,23 @@ export function detectedConn(): ConnKind {
   return app.connOverride ?? netInfo().kind;
 }
 
-export async function refreshMeta() {
-  app.meta = await gatherMeta();
-  if (app.meta.isp && !app.plan.isp) app.plan.isp = app.meta.isp;
+/** Which network we're on can change at any moment (Wi-Fi off, new hotspot), so it's re-checked often. */
+export const net = $state({ loading: false, at: 0 });
+let metaInflight: Promise<void> | null = null;
+export function refreshMeta(): Promise<void> {
+  if (metaInflight) return metaInflight;
+  net.loading = true;
+  metaInflight = gatherMeta()
+    .then((m) => {
+      app.meta = m;
+      net.at = Date.now();
+      if (m.isp && !app.plan.isp) app.plan.isp = m.isp;
+    })
+    .finally(() => {
+      net.loading = false;
+      metaInflight = null;
+    });
+  return metaInflight;
 }
 
 export function stop() {
@@ -40,10 +56,15 @@ export function stop() {
 export async function start(opts: { label?: string; quick?: boolean } = {}): Promise<TestRecord | null> {
   if (running()) return null;
   ctrl = new AbortController();
-  Object.assign(run, { phase: 'latency', live: 0, down: [], up: [], pingsIdle: [], pingsDown: [], pingsUp: [], result: null, record: null, error: '' });
+  Object.assign(run, { phase: 'latency', live: 0, down: [], up: [], pingsIdle: [], pingsDown: [], pingsUp: [], result: null, record: null, error: '', wasHidden: document.hidden });
+  const onVis = () => {
+    if (document.hidden && running()) run.wasHidden = true;
+  };
+  document.addEventListener('visibilitychange', onVis);
   run.durDown = opts.quick ? 6000 : run.dataSaver ? 7000 : 12000;
   run.durUp = opts.quick ? 0 : run.dataSaver ? 6000 : 10000;
-  if (!app.meta) refreshMeta().catch(() => {});
+  // Always re-identify the network: the record must name the ISP this test actually ran on.
+  const metaP = refreshMeta().catch(() => {});
   navigator.vibrate?.(8);
 
   try {
@@ -54,6 +75,7 @@ export async function start(opts: { label?: string; quick?: boolean } = {}): Pro
       skipUpload: opts.quick,
       signal: ctrl.signal,
       onPhase: (p) => {
+        if (p !== run.phase && p !== 'done') navigator.vibrate?.(5);
         run.phase = p;
         run.live = 0;
       },
@@ -69,6 +91,7 @@ export async function start(opts: { label?: string; quick?: boolean } = {}): Pro
       },
     });
     run.result = r;
+    await Promise.race([metaP, new Promise((res) => setTimeout(res, 2000))]);
     const thin = (s: Sample[]) => s.filter((_, i) => i % 2 === 0).map((p) => ({ t: Math.round(p.t), mbps: +p.mbps.toFixed(2) }));
     const rec: TestRecord = {
       id: uid(),
@@ -104,5 +127,6 @@ export async function start(opts: { label?: string; quick?: boolean } = {}): Pro
     return null;
   } finally {
     ctrl = null;
+    document.removeEventListener('visibilitychange', onVis);
   }
 }

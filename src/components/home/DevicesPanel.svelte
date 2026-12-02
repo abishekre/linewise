@@ -150,7 +150,7 @@
 </div>
 
 <style>
-  .grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 16px; align-items: start; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; align-items: start; }
   .sweep { display: flex; gap: 8px; align-items: center; cursor: pointer; }
   .sweep input { accent-color: var(--fg); width: 16px; height: 16px; }
   .warn { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: var(--r2); background: color-mix(in oklab, var(--st-ok) 10%, transparent); box-shadow: inset 3px 0 0 var(--st-ok); }

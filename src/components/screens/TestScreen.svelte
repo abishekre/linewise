@@ -4,9 +4,14 @@
   import Trace from '../ui/Trace.svelte';
   import LatencyDots from '../ui/LatencyDots.svelte';
   import Segmented from '../ui/Segmented.svelte';
-  import { run, running, start, stop, detectedConn } from '../../lib/runner.svelte';
+  import ScoreRing from '../ui/ScoreRing.svelte';
+  import StabilityPanel from '../test/StabilityPanel.svelte';
+  import GuidedCheck from '../test/GuidedCheck.svelte';
+  import { PROBLEMS, type Problem } from '../../lib/analysis/guided';
+  import { stab } from '../../lib/stability.svelte';
+  import { run, running, start, stop, detectedConn, refreshMeta, net } from '../../lib/runner.svelte';
   import { app, save } from '../../lib/store.svelte';
-  import { bufferbloat, fmtBytes, fmtLive, fmtMbps, unitMbps, useCaseGrades, verdict, type Metrics } from '../../lib/analysis/grade';
+  import { bufferbloat, connectionScore, extremes, levelLabel, speedMeans, fmtBytes, fmtLive, fmtMbps, unitMbps, useCaseGrades, verdict, type Metrics } from '../../lib/analysis/grade';
   import { insights } from '../../lib/analysis/insights';
   import { netInfo, deviceInfo } from '../../lib/engine/meta';
   import { runMlab, type MlabResult } from '../../lib/engine/mlab';
@@ -25,13 +30,67 @@
   $effect(() => () => readout.destroy());
   const shownText = $derived(finalDown !== null && shown === finalDown ? fmtMbps(shown) : fmtLive(shown));
 
+  // Sub-routes: #/test · #/test/stability · #/test/check/<problem>
+  const parts = typeof location !== 'undefined' ? location.hash.replace(/^#\/?/, '').split('/') : [];
+  let mode = $state<'speed' | 'stability'>(parts[1] === 'stability' || stab.state === 'running' ? 'stability' : 'speed');
+  let problem = $state<Problem | null>(parts[1] === 'check' && PROBLEMS.some((p) => p.id === parts[2] && !p.href) ? (parts[2] as Problem) : null);
+  $effect(() => {
+    const h = problem ? `#/test/check/${problem}` : mode === 'stability' ? '#/test/stability' : '#/test';
+    const cur = location.hash;
+    // Only rewrite our own sub-route: on first load the app may be heading to another screen.
+    if (cur && !cur.startsWith('#/test')) return;
+    if (!cur && h === '#/test') return;
+    if (cur !== h) history.replaceState(null, '', h);
+  });
+  // In-screen links (e.g. "Run a longer stability check") change the hash without remounting.
+  $effect(() => {
+    const on = () => {
+      const q = location.hash.replace(/^#\/?/, '').split('/');
+      if (q[0] !== 'test') return;
+      if (q[1] === 'stability') {
+        mode = 'stability';
+        problem = null;
+      } else if (q[1] === 'check' && PROBLEMS.some((x) => x.id === q[2] && !x.href)) {
+        mode = 'speed';
+        problem = q[2] as Problem;
+      } else if (!q[1]) problem = null;
+    };
+    addEventListener('hashchange', on);
+    return () => removeEventListener('hashchange', on);
+  });
+  let guidedEl = $state<HTMLElement>();
+  function pick(id: Problem) {
+    const d = PROBLEMS.find((x) => x.id === id)!;
+    if (d.href) return void (location.hash = d.href);
+    mode = 'speed';
+    problem = id;
+    requestAnimationFrame(() => guidedEl?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }));
+  }
+
   const ni = typeof window !== 'undefined' ? netInfo() : { kind: 'unknown' as ConnKind, supported: false };
   let conn = $state<ConnKind>(app.connOverride ?? (ni.kind !== 'unknown' ? ni.kind : 'wifi'));
+  let lastConn = conn;
   $effect(() => {
     if (conn !== app.connOverride) {
       app.connOverride = conn;
       save();
     }
+    // Switched the selector (likely switched network too): re-identify the provider now.
+    if (conn !== lastConn) {
+      lastConn = conn;
+      refreshMeta().catch(() => {});
+    }
+  });
+  // Android tells us when the network type changes; follow it.
+  $effect(() => {
+    const c = (navigator as any).connection;
+    if (!c?.addEventListener) return;
+    const on = () => {
+      const k = netInfo().kind;
+      if (k !== 'unknown' && !running()) conn = k;
+    };
+    c.addEventListener('change', on);
+    return () => c.removeEventListener('change', on);
   });
   if (ni.supported && (ni as any).saveData) run.dataSaver = true;
   if (ni.kind === 'cellular') run.dataSaver = true;
@@ -45,6 +104,22 @@
   const tips = $derived(
     m ? insights({ m, conn: rec!.conn, meta: app.meta ?? undefined, plan: app.plan, wifi: app.wifi, deviceCount: app.devices.reduce((s, d) => s + d.count, 0) || undefined, profile: app.profile }) : [],
   );
+
+  const score = $derived(m ? connectionScore(m) : null);
+  const ex = $derived(m ? extremes(m) : null);
+  const weak = $derived(ex && !(ex.worst.level === 'great' || ex.worst.level === 'good'));
+  const topFix = $derived(tips.find((t) => t.severity === 'fix') ?? tips.find((t) => t.severity === 'tip') ?? null);
+  const estText = $derived(run.dataSaver ? 'max 25 MB' : app.history[0] ? `about ${Math.max(5, Math.round(app.history[0].bytesUsed / 1e6))} MB last time` : 'more on faster lines');
+
+  // Phones: when the main button scrolls out of view, a slim dock keeps Start/Stop under the thumb.
+  let controlsEl = $state<HTMLElement>();
+  let controlsVisible = $state(true);
+  $effect(() => {
+    if (!controlsEl) return;
+    const io = new IntersectionObserver(([e]) => (controlsVisible = e.isIntersecting), { rootMargin: '0px 0px -90px 0px' });
+    io.observe(controlsEl);
+    return () => io.disconnect();
+  });
 
   const STEPS = [
     { id: 'latency', label: 'Ping' },
@@ -68,16 +143,26 @@
   }
 
   let copied = $state(false);
-  function copySummary() {
-    if (!rec || !m) return;
+  function summaryText() {
+    if (!rec || !m) return '';
     const lines = [
-      `Linewise · ${new Date(rec.at).toLocaleString()}`,
+      `Linewise · ${new Date(rec.at).toLocaleString()}${score ? ` · score ${score.score}/100` : ''}`,
       `Download ${fmtMbps(rec.down)} Mbps · Upload ${fmtMbps(rec.up)} Mbps`,
       `Ping ${Math.round(rec.idle)} ms · Jitter ${rec.jitter.toFixed(1)} ms${bloat ? ` · Under load +${Math.round(bloat.added)} ms (${bloat.grade})` : ''}`,
       `${app.meta?.isp ?? ''} ${app.meta?.asn ?? ''} · ${connName[rec.conn]} · server ${app.meta?.colo ?? 'Cloudflare'}`,
       verdict(m),
     ];
-    navigator.clipboard.writeText(lines.join('\n')).then(() => {
+    return lines.join('\n');
+  }
+  const canShare = typeof navigator !== 'undefined' && 'share' in navigator;
+  async function share() {
+    try {
+      await navigator.share({ title: 'My internet connection', text: summaryText() });
+    } catch {}
+  }
+  function copySummary() {
+    if (!rec || !m) return;
+    navigator.clipboard.writeText(summaryText()).then(() => {
       copied = true;
       setTimeout(() => (copied = false), 1500);
     });
@@ -96,9 +181,17 @@
     <div class="connsel">
       <span class="small muted">Testing over{ni.supported && ni.kind !== 'unknown' ? ' (detected)' : ''}</span>
       <Segmented label="Connection type" bind:value={conn} options={[{ value: 'wifi', label: 'Wi-Fi' }, { value: 'cellular', label: 'Mobile data' }, { value: 'ethernet', label: 'Cable' }]} />
+      <span class="small muted netline" aria-live="polite">{net.loading ? 'Checking which network you are on…' : app.meta?.isp ? `Network: ${app.meta.isp}` : ''}</span>
     </div>
   </div>
 
+  <div class="modebar">
+    <Segmented label="Test type" bind:value={mode} options={[{ value: 'speed', label: 'Speed test' }, { value: 'stability', label: 'Stability over time' }]} />
+  </div>
+
+  {#if mode === 'stability'}
+    <StabilityPanel />
+  {:else}
   <div class="instrument panel">
     <div class="readout-area">
       <div class="phase-line">
@@ -114,7 +207,7 @@
         <span class="big num">{shownText}</span>
         <span class="unit num">{unitMbps(shown)}</span>
       </div>
-      <div class="controls row">
+      <div class="controls row" bind:this={controlsEl}>
         {#if running()}
           <button class="btn lg" onclick={stop}><Icon name="x" size={18} /> Stop</button>
         {:else}
@@ -124,7 +217,7 @@
         {/if}
         <label class="saver">
           <input type="checkbox" bind:checked={run.dataSaver} disabled={running()} />
-          <span>Data saver <span class="muted">· max 25 MB</span></span>
+          <span>Data saver <span class="muted">· {estText}</span></span>
         </label>
         {#if rec}<span class="small muted num">Used {fmtBytes(rec.bytesUsed)}</span>{/if}
       </div>
@@ -134,13 +227,68 @@
       <Trace down={run.down.length ? run.down : (rec?.downSamples ?? [])} up={run.up.length ? run.up : (rec?.upSamples ?? [])} downMs={run.durDown} upMs={run.durUp || 10000} live={running()} height={200} />
     </div>
   </div>
+  {/if}
 </section>
 
-{#if rec && m && run.phase === 'done'}
+{#snippet problems(title: string)}
+  <section class="problems">
+    <h2 class="h3">{title}</h2>
+    <div class="pgrid">
+      {#each PROBLEMS as p (p.id)}
+        <button class="prob" class:on={problem === p.id} onclick={() => pick(p.id)}>
+          <span>{p.label}</span><Icon name="arrow" size={16} />
+        </button>
+      {/each}
+    </div>
+  </section>
+{/snippet}
+
+{#if mode === 'speed' && problem}
+  <div class="guided-wrap" bind:this={guidedEl}>
+    {#key problem}<GuidedCheck {problem} onclose={() => (problem = null)} />{/key}
+  </div>
+{/if}
+
+{#if mode === 'speed' && !controlsVisible}
+  <div class="dock" class:live={running()}>
+    {#if running()}
+      <span class="dnum num">{shownText}<small>{unitMbps(shown)}</small></span>
+      <span class="small muted">{phaseText}</span>
+      <button class="btn" onclick={stop}><Icon name="x" size={16} /> Stop</button>
+    {:else}
+      <button class="btn primary lg grow" onclick={() => { start(); scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' }); }}>{rec ? 'Test again' : 'Start test'} <Icon name="arrow" size={18} /></button>
+    {/if}
+  </div>
+{/if}
+
+{#if mode === 'speed' && rec && m && run.phase === 'done' && score && ex}
   <section class="results stagger">
+    {#if run.wasHidden}
+      <p class="notice small" role="status"><Icon name="info" size={15} /> You switched away during the test. Browsers slow down hidden tabs, so these numbers may read low. Test again with this screen open.</p>
+    {/if}
+    <div class="answer panel pad">
+      <ScoreRing score={score.score} level={score.level} label="Connection score" />
+      <div class="answer-body">
+        <p class="eyebrow">{levelLabel[score.level]} connection · {connName[rec.conn]}</p>
+        <p class="vtext">{verdict(m)}</p>
+        <p class="small muted">In practice: {speedMeans(rec.down)}.</p>
+      </div>
+      <ul class="facts">
+        <li><span class="eyebrow">Best for</span><span class="fv"><span class="h3">{ex.best.label}</span><Grade level={ex.best.level} compact /></span></li>
+        <li><span class="eyebrow">Weakest</span><span class="fv">{#if weak}<span class="h3">{ex.worst.label}</span><Grade level={ex.worst.level} compact />{:else}<span class="h3">No weak spots</span>{/if}</span></li>
+        {#if topFix && topFix.severity !== 'good'}<li class="do"><span class="eyebrow">Do this first</span><span class="h3">{topFix.title}</span></li>{/if}
+      </ul>
+    </div>
+
+    <button class="evtoggle" aria-expanded={app.showEvidence} onclick={() => { app.showEvidence = !app.showEvidence; save(); }}>
+      <span><span class="h3">{app.showEvidence ? 'Hide the evidence' : 'Show the evidence'}</span> <span class="small muted">speeds, lag under load, what to do, every detail</span></span>
+      <span class="chev" class:open={app.showEvidence}><Icon name="plus" size={18} /></span>
+    </button>
+
+    {#if app.showEvidence}
+    <div class="evidence stagger">
     <div class="verdict panel pad">
-      <p class="eyebrow">Verdict</p>
-      <p class="vtext">{verdict(m)}</p>
+      <p class="eyebrow">By activity</p>
       <div class="uses">
         {#each grades as g}
           <div class="use">
@@ -234,18 +382,26 @@
       {/if}
     </div>
 
+    </div>
+    {/if}
+
     <div class="row">
+      {#if canShare}<button class="btn" onclick={share}><Icon name="arrow" size={16} /> Share</button>{/if}
       <button class="btn" onclick={copySummary}><Icon name={copied ? 'check' : 'copy'} size={16} /> {copied ? 'Copied' : 'Copy summary'}</button>
       <a class="btn ghost" href="#/isp">See history & ISP report <Icon name="arrow" size={16} /></a>
     </div>
+    {#if !problem}{@render problems('Still feels off? Start from the problem')}{/if}
   </section>
-{:else if !running() && !rec}
+{:else if mode === 'speed' && !running() && !rec && !problem}
+  {@render problems('Something wrong? Start from the problem')}
   <section class="explain stagger">
     <div><span class="k num">01</span><p class="h3">Not just speed</p><p class="small muted">We measure lag while the line is busy, the thing that actually ruins games and calls on "fast" plans.</p></div>
     <div><span class="k num">02</span><p class="h3">Advice, not numbers</p><p class="small muted">Every result comes with what it means for gaming, calls, 4K and uploads, plus what to fix.</p></div>
     <div><span class="k num">03</span><p class="h3">Private by default</p><p class="small muted">No account. History stays on this device. Tests run against Cloudflare's network.</p></div>
   </section>
 {/if}
+
+<div class="dock-space" aria-hidden="true"></div>
 
 <style>
   .hero { display: flex; flex-direction: column; gap: 22px; }
@@ -268,7 +424,33 @@
   .saver input { accent-color: var(--fg); width: 16px; height: 16px; }
   .err { color: var(--st-bad); display: flex; gap: 6px; align-items: center; margin-top: 14px; }
 
+  .modebar { max-width: 380px; }
   .results { display: flex; flex-direction: column; gap: 16px; margin-top: 18px; }
+  .evidence { display: flex; flex-direction: column; gap: 16px; }
+  .evidence .panel { background: transparent; }
+  .answer { border-color: var(--line-2); }
+  .netline { min-height: 18px; }
+  .answer { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(200px, 280px); gap: 26px; align-items: center; }
+  .answer .vtext { margin: 8px 0 8px; }
+  .facts { list-style: none; padding: 0 0 0 22px; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px; }
+  .facts li { display: flex; flex-direction: column; gap: 5px; }
+  .fv { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .facts .do .h3 { text-wrap: pretty; }
+  .evtoggle { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 14px 18px; border-radius: var(--r3); border: 1px dashed var(--line-2); background: none; cursor: pointer; text-align: left; transition: background-color 150ms ease, transform 160ms var(--ease-out); }
+  .evtoggle:active { transform: scale(0.995); }
+  @media (hover: hover) and (pointer: fine) { .evtoggle:hover { background: var(--bg-2); } }
+  .notice { display: flex; gap: 8px; align-items: flex-start; padding: 10px 14px; border-radius: var(--r2); border: 1px solid color-mix(in oklab, var(--st-ok) 40%, transparent); background: color-mix(in oklab, var(--st-ok) 8%, transparent); }
+  .notice :global(svg) { flex: none; margin-top: 2px; }
+  .problems { margin-top: 30px; display: flex; flex-direction: column; gap: 12px; }
+  .results .problems { margin-top: 14px; }
+  .pgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+  .prob { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 52px; padding: 0 16px; border-radius: var(--r2); border: 1px solid var(--line); background: var(--bg-2); color: var(--fg); font: 500 14px/1.25 var(--sans); text-align: left; cursor: pointer; transition: border-color 150ms ease, transform 160ms var(--ease-out); }
+  .prob :global(svg) { color: var(--mut); flex: none; transition: transform 200ms var(--ease-out); }
+  .prob:active { transform: scale(0.98); }
+  .prob.on { border-color: var(--fg-2); }
+  @media (hover: hover) and (pointer: fine) { .prob:hover { border-color: var(--line-2); } .prob:hover :global(svg) { transform: translateX(2px); color: var(--fg); } }
+  .guided-wrap { margin-top: 18px; scroll-margin-top: 72px; }
+  .dock, .dock-space { display: none; }
   .vtext { font-size: clamp(20px, 2.2vw, 26px); line-height: 1.3; letter-spacing: -0.02em; margin: 8px 0 22px; max-width: 40ch; text-wrap: pretty; }
   .uses { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r2); overflow: hidden; }
   .use { background: var(--bg-2); padding: 14px; display: flex; flex-direction: column; gap: 8px; }
@@ -320,5 +502,25 @@
     .details { grid-template-columns: minmax(0, 1fr); }
     .explain { grid-template-columns: minmax(0, 1fr); gap: 18px; }
     .controls .go { flex: 1; }
+    .modebar { max-width: none; }
+    .answer { grid-template-columns: minmax(0, 1fr); gap: 16px; justify-items: start; }
+    .facts { padding: 14px 0 0; border-left: 0; border-top: 1px solid var(--line); width: 100%; }
+    .pgrid { grid-template-columns: minmax(0, 1fr); }
+    .dock {
+      display: flex; align-items: center; gap: 12px;
+      position: fixed; left: 12px; right: 12px; bottom: calc(74px + env(safe-area-inset-bottom)); z-index: 9;
+      padding: 8px; border-radius: 16px;
+      background: color-mix(in oklab, var(--bg-2) 92%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      box-shadow: inset 0 0 0 1px var(--line-2), 0 10px 30px rgb(0 0 0 / 0.3);
+      animation: dockin 240ms var(--ease-out) both;
+    }
+    .dock-space { display: block; height: 76px; }
+    .dock .grow { flex: 1; }
+    .dock.live { padding-left: 16px; }
+    .dock .btn { margin-left: auto; }
+    .dnum { font-size: 24px; font-weight: 500; letter-spacing: -0.04em; }
+    .dnum small { font-size: 11px; color: var(--mut); margin-left: 4px; letter-spacing: 0; }
+    @keyframes dockin { from { opacity: 0; transform: translateY(10px); } }
   }
+  @media (max-width: 860px) and (prefers-reduced-motion: reduce) { .dock { animation: none; } }
 </style>

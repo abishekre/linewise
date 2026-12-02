@@ -57,7 +57,7 @@ export function useCaseGrades(m: Metrics): UseGrade[] {
   const gaming = worst(gIdle, gJit, gLoad);
   const gWhy =
     gaming === gLoad && gLoad !== 'great' && gLoad !== 'good'
-      ? `Lag jumps by ${Math.round(loaded - m.idle)} ms when someone else uses the internet.`
+      ? `Lag jumps by ${Math.round(loaded - m.idle)} ms when the connection is busy.`
       : gaming === gJit && gJit !== 'great'
         ? `Ping wobbles by ${m.jitter.toFixed(0)} ms, which feels like rubber-banding.`
         : `${Math.round(m.idle)} ms ping, ${m.jitter.toFixed(0)} ms jitter.`;

@@ -119,3 +119,46 @@ describe('guided checks', () => {
     expect(r.findings[0].title).toMatch(/Lag spikes \+\d+ ms/);
   });
 });
+
+import { insights } from '../src/lib/analysis/insights';
+import { ispTests, sameIsp } from '../src/lib/analysis/isp';
+import { tzOffset } from '../src/lib/engine/meta';
+import type { TestRecord } from '../src/lib/types';
+
+describe('advice fits the connection', () => {
+  it('never tells a mobile-data user to change router settings', () => {
+    const tips = insights({ m: bloated, conn: 'cellular', meta: { ipv6: null }, plan: { isp: 'X', down: 300, up: 300, priceMonthly: null } });
+    const text = tips.map((t) => t.title + ' ' + t.body).join(' ');
+    expect(text).not.toMatch(/router/i);
+    expect(tips.some((t) => t.id === 'belowplan')).toBe(false); // home plan doesn't apply to mobile data
+    expect(tips.some((t) => t.id === 'ipv6')).toBe(false);
+  });
+  it('still gives router QoS advice on Wi-Fi', () => {
+    expect(insights({ m: bloated, conn: 'wifi' }).find((t) => t.id === 'bloat')!.body).toMatch(/QoS/);
+  });
+  it('guided checks on mobile data talk about signal, not plans or routers', () => {
+    const r = guidedVerdict({ problem: 'slow', m: { ...bloated, down: 8 }, conn: 'cellular', plan: { isp: 'X', down: 100, up: 100, priceMonthly: null } });
+    expect(r.headline).toMatch(/mobile data/);
+    expect(JSON.stringify(r)).not.toMatch(/router/i);
+  });
+});
+
+describe('ISP history', () => {
+  const rec = (isp: string, conn: TestRecord['conn']): TestRecord => ({ id: isp + conn, at: 0, conn, down: 50, up: 50, idle: 10, jitter: 1, loadedDown: 20, loadedUp: 20, peakDown: 60, peakUp: 60, bytesUsed: 1, isp, source: 'cloudflare' });
+  it('matches provider names loosely', () => {
+    expect(sameIsp('Kerala Vision Broad Band', 'Kerala Vision Broadband Pvt')).toBe(true);
+    expect(sameIsp('Reliance Jio Infocomm', 'Kerala Vision Broad Band')).toBe(false);
+  });
+  it('leaves mobile data and other networks out of the verdict', () => {
+    const t = ispTests([rec('Kerala Vision Broad Band', 'wifi'), rec('Reliance Jio', 'wifi'), rec('Kerala Vision Broad Band', 'cellular')], { isp: 'Kerala Vision Broad Band', down: 100, up: 100, priceMonthly: null });
+    expect(t).toHaveLength(1);
+  });
+});
+
+describe('VPN hint', () => {
+  it('treats time-zone aliases as the same place', () => {
+    expect(tzOffset('Asia/Calcutta')).toBe(tzOffset('Asia/Kolkata'));
+    expect(tzOffset('Asia/Kolkata')).toBe(330);
+    expect(tzOffset('Europe/London')).not.toBe(330);
+  });
+});

@@ -100,10 +100,14 @@
   <aside class="side">
     <section class="panel pad rec">
       <p class="eyebrow">Recommended plan</p>
-      <div class="big">
-        <span class="num v">{a.totalDevices ? a.recDown : '—'}</span><span class="u num">Mbps down</span>
-      </div>
-      <p class="num upl">{a.totalDevices ? `${a.recUp} Mbps upload or more` : 'Add devices to see a recommendation'}</p>
+      {#if a.totalDevices}
+        <div class="big">
+          <span class="num v">{a.recDown}</span><span class="u num">Mbps down</span>
+        </div>
+        <p class="num upl">{a.recUp} Mbps upload or more</p>
+      {:else}
+        <p class="recempty">Pick a household above, or add your devices. Your plan size appears here.</p>
+      {/if}
       {#if a.totalDevices}
         <div class="facts">
           <div><span class="small muted">Busiest-hour demand</span><span class="num">{fmtMbps(a.peakDown)} ↓ · {fmtMbps(a.peakUp)} ↑ Mbps</span></div>
@@ -156,6 +160,7 @@
   .preset:active { transform: scale(0.98); }
   .preset.on { border-color: var(--fg-2); }
   @media (hover: hover) and (pointer: fine) { .preset:hover { border-color: var(--line-2); } }
+  .recempty { margin-top: 12px; color: var(--fg-2); max-width: 32ch; }
   .layout { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; align-items: start; }
   .side { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 24px; }
   .empty { padding: 28px 0 8px; }

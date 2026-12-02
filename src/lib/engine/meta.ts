@@ -17,7 +17,7 @@ export async function ipInfo(): Promise<Partial<NetMeta>> {
   const org: string = j.org ?? '';
   const asn = org.match(/^AS\d+/)?.[0];
   const isp = cleanIsp(org.replace(/^AS\d+\s*/, ''));
-  return { ip: j.ip, isp, asn, city: j.city, region: j.region, country: j.country, hostname: j.hostname, timezoneMismatch: j.timezone ? j.timezone !== Intl.DateTimeFormat().resolvedOptions().timeZone : undefined };
+  return { ip: j.ip, isp, asn, city: j.city, region: j.region, country: j.country, hostname: j.hostname, timezoneMismatch: j.timezone ? tzOffset(j.timezone) !== tzOffset(Intl.DateTimeFormat().resolvedOptions().timeZone) : undefined };
 }
 
 /** IPv6 works only if an IPv6-only host answers. */
@@ -81,3 +81,18 @@ export const guessOs = (): 'windows' | 'macos' | 'linux' | 'android' | 'ios' => 
   if (/Mac OS X/i.test(ua)) return 'macos';
   return 'linux';
 };
+
+/** Current UTC offset of a zone in minutes. Compares offsets, because zones have aliases
+ *  (Chrome on Windows reports "Asia/Calcutta" where ipinfo says "Asia/Kolkata"). */
+export function tzOffset(tz: string): number | null {
+  try {
+    const d = new Date();
+    d.setSeconds(0, 0);
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(d);
+    const g = (t: string) => Number(parts.find((x) => x.type === t)?.value);
+    const asUtc = Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute'));
+    return Math.round((asUtc - d.getTime()) / 60000);
+  } catch {
+    return null;
+  }
+}

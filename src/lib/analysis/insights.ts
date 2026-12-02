@@ -31,11 +31,14 @@ export function insights(i: InsightInput): Insight[] {
   const b = bufferbloat(m);
   const up = m.up ?? 0;
 
+  const cell = conn === 'cellular';
   if (b && b.added >= 60) {
     out.push({
-      id: 'bloat', severity: 'fix', for: ['gamer', 'wfh'],
-      title: `Lag jumps by ${Math.round(b.added)} ms when the line is busy`,
-      body: 'This is "bufferbloat": your router queues too much data when someone downloads or uploads. Turn on QoS / Smart Queue / SQM in your router settings and cap it at about 90% of your plan speed. On routers without QoS, pausing big downloads during games or calls helps.',
+      id: 'bloat', severity: cell ? 'tip' : 'fix', for: ['gamer', 'wfh'],
+      title: `Lag jumps by ${Math.round(b.added)} ms when the ${cell ? 'connection' : 'line'} is busy`,
+      body: cell
+        ? 'On mobile data this queueing happens inside the mobile network, so there is no setting you can change. Pause app updates and big downloads on this phone during calls or games, or switch to Wi-Fi for them.'
+        : 'This is "bufferbloat": your router queues too much data when someone downloads or uploads. Turn on QoS / Smart Queue / SQM in your router settings and cap it at about 90% of your plan speed. On routers without QoS, pausing big downloads during games or calls helps.',
     });
   } else if (b && b.added < 30) {
     out.push({ id: 'bloat-ok', severity: 'good', title: 'Stays responsive under load', body: `Latency rose only ${Math.round(b.added)} ms while the line was full. Games and calls will stay smooth even with downloads running.` });
@@ -53,7 +56,11 @@ export function insights(i: InsightInput): Insight[] {
     out.push({
       id: 'jitter', severity: 'fix', for: ['gamer', 'wfh'],
       title: `Unstable ping (±${Math.round(m.jitter)} ms jitter)`,
-      body: conn === 'wifi' ? 'Jitter this high on Wi-Fi usually means interference or a weak signal. Try 5 GHz, move closer, or use a cable for gaming and calls.' : 'High jitter on a wired or mobile connection points to the ISP or local congestion. Test again at a different time to confirm.',
+      body: conn === 'wifi' || conn === 'unknown'
+        ? 'Jitter this high on Wi-Fi usually means interference or a weak signal. Try 5 GHz, move closer, or use a cable for gaming and calls.'
+        : cell
+          ? 'On mobile data, jitter comes from signal strength and how busy the tower is. Move near a window, or try switching between 4G and 5G in your phone settings.'
+          : 'High jitter on a cable points to the ISP or local congestion. Test again at a different time to confirm.',
     });
   }
 
@@ -85,7 +92,12 @@ export function insights(i: InsightInput): Insight[] {
     }
   }
 
-  if (i.plan?.down && m.down < i.plan.down * 0.6) {
+  if (cell && m.idle > 80) {
+    out.push({ id: 'latency-cell', severity: 'tip', for: ['gamer'], title: `High ping on mobile data (${Math.round(m.idle)} ms)`, body: 'Mobile networks add delay, more so on a weak signal or 4G. For gaming, Wi-Fi or 5G with good signal is usually much better.' });
+  }
+
+  // Plan comparisons are about the home line; mobile data is a different network.
+  if (!cell && i.plan?.down && m.down < i.plan.down * 0.6) {
     out.push({
       id: 'belowplan', severity: conn === 'wifi' ? 'tip' : 'fix',
       title: `Getting ${Math.round((m.down / i.plan.down) * 100)}% of your ${i.plan.down} Mbps plan`,
@@ -102,10 +114,10 @@ export function insights(i: InsightInput): Insight[] {
   }
 
   if (i.meta?.warp) out.push({ id: 'warp', severity: 'tip', title: 'Cloudflare WARP / VPN is on', body: 'Results reflect the VPN tunnel, not your raw ISP line. Turn it off for an honest ISP measurement.' });
-  if (i.meta && i.meta.ipv6 === null) out.push({ id: 'ipv6', severity: 'tip', title: 'No IPv6', body: "Your connection doesn't support IPv6. Most things work fine without it, but some games and newer services connect faster with it. Many Indian ISPs enable it on request, or in the router's WAN settings." });
+  if (!cell && i.meta && i.meta.ipv6 === null) out.push({ id: 'ipv6', severity: 'tip', title: 'No IPv6', body: "Your connection doesn't support IPv6. Most things work fine without it, but some games and newer services connect faster with it. Many Indian ISPs enable it on request, or in the router's WAN settings." });
 
   if (!out.some((x) => x.severity === 'fix') && m.down >= 25) {
-    out.push({ id: 'allgood', severity: 'good', title: 'Nothing to fix', body: 'Your connection is healthy for everyday use. Run a test in the evening too, when ISPs are busiest.' });
+    out.push({ id: 'allgood', severity: 'good', title: 'Nothing to fix', body: cell ? 'This mobile connection is healthy right now. Speeds change with location and time, so test again where you usually use it.' : 'Your connection is healthy for everyday use. Run a test in the evening too, when ISPs are busiest.' });
   }
 
   const order: Record<Severity, number> = { fix: 0, tip: 1, good: 2 };

@@ -44,13 +44,39 @@ test.describe('lab', () => {
     await expect(page.getByRole('heading', { name: /How good is this connection/ })).toBeVisible();
     await page.getByLabel(/Data saver/).check();
     await page.getByRole('button', { name: /Start test/ }).click();
-    await expect(page.getByText('Verdict', { exact: true })).toBeVisible({ timeout: 40_000 });
+    await expect(page.getByRole('img', { name: /Connection score: \d+ out of 100/ })).toBeVisible({ timeout: 40_000 });
+    await expect(page.getByText('In practice:')).toBeVisible();
+    // Evidence is one tap away, not in the way.
+    await expect(page.getByRole('heading', { name: 'Lag under load' })).toBeHidden();
+    await page.getByRole('button', { name: /Show the evidence/ }).click();
     await expect(page.getByRole('heading', { name: 'Lag under load' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'What to do' })).toBeVisible();
 
     await page.goto('/app/#/isp');
     await page.reload();
     await expect(page.getByText(/Verdict · 1 test/)).toBeVisible();
+  });
+
+  test('stability mode records probes and explains the result', async ({ page }) => {
+    await mockNetwork(page);
+    await page.goto('/app/#/test/stability');
+    await page.reload();
+    await page.getByRole('button', { name: /Start watching/ }).click();
+    await expect(page.getByText('Watching your connection')).toBeVisible();
+    await page.waitForTimeout(7000);
+    await page.getByRole('button', { name: /^Stop/ }).click();
+    await expect(page.getByRole('img', { name: /Stability score: \d+ out of 100/ })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('heading', { name: 'How it would have felt' })).toBeVisible();
+    await expect(page.getByText('Longest stable stretch')).toBeVisible();
+  });
+
+  test('problem buttons open a guided check', async ({ page }) => {
+    await mockNetwork(page);
+    await page.goto('/app/');
+    await page.getByRole('button', { name: 'Calls freeze or drop' }).click();
+    await expect(page.getByRole('heading', { name: 'Calls freeze or drop' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Start the check/ })).toBeVisible();
+    await expect(page).toHaveURL(/#\/test\/check\/calls$/);
   });
 
   test('plan advisor recommends a tier from a preset', async ({ page }) => {
