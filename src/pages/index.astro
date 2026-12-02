@@ -1,0 +1,106 @@
+---
+// Lite page. One HTML response, no external requests before the test, system fonts only.
+// The script is bundled from src/lite/lite.ts at build time and inlined.
+import { build } from 'esbuild';
+import { join } from 'node:path';
+
+// import.meta.url points into dist/ during prerender, so resolve from the project root.
+const entry = join(process.cwd(), 'src', 'lite', 'lite.ts');
+const out = await build({ entryPoints: [entry], bundle: true, minify: true, write: false, format: 'iife', target: 'es2020', legalComments: 'none' });
+const js = out.outputFiles[0].text;
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Linewise — how good is your internet, really?</title>
+<meta name="description" content="Speed, lag under load, Wi-Fi diagnosis, device map and plan advice. Loads instantly even on slow connections." />
+<meta name="theme-color" content="#0e0f0d" media="(prefers-color-scheme: dark)" />
+<meta name="theme-color" content="#f4f3ee" media="(prefers-color-scheme: light)" />
+<link rel="icon" href="/icon.svg" type="image/svg+xml" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="preconnect" href="https://speed.cloudflare.com" crossorigin />
+<style>
+:root{--bg:#0e0f0d;--fg:#ecede6;--mut:#8a8d83;--line:#262822;--acc:#c8f169;--acc-ink:#11130c;--bad:#ff7a4d;color-scheme:dark;
+--mono:ui-monospace,"SF Mono","Cascadia Mono","Roboto Mono",Menlo,Consolas,monospace;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media (prefers-color-scheme:light){:root{--bg:#f4f3ee;--fg:#151613;--mut:#64675d;--line:#dcdbd3;--acc:#151613;--acc-ink:#f4f3ee;--bad:#c2410c;color-scheme:light}}
+*{box-sizing:border-box;margin:0}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 var(--sans);min-height:100dvh;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+.wrap{width:100%;max-width:760px;margin:0 auto;padding:0 20px}
+header{display:flex;align-items:center;justify-content:space-between;padding-top:max(18px,env(safe-area-inset-top));height:64px}
+.mark{display:flex;align-items:center;gap:10px;font:600 15px/1 var(--mono);letter-spacing:-.02em;text-decoration:none}
+.mark svg{display:block}
+.tag{font:500 11px/1 var(--mono);color:var(--mut);border:1px solid var(--line);border-radius:4px;padding:4px 6px;text-transform:uppercase;letter-spacing:.06em}
+.lab{font:500 14px/1 var(--sans);color:var(--mut);text-decoration:none;padding:10px 0;transition:color .15s ease}
+.lab:hover{color:var(--fg)}
+main{flex:1;display:flex;flex-direction:column;justify-content:center;padding:4vh 0 6vh}
+#meta{font:13px/1.4 var(--mono);color:var(--mut);min-height:1.4em}
+#meta[data-ok="0"]{color:var(--bad)}
+.read{display:flex;align-items:baseline;gap:14px;margin:18px 0 6px}
+#num{font:500 clamp(88px,24vw,188px)/.86 var(--mono);letter-spacing:-.06em;font-variant-numeric:tabular-nums;font-feature-settings:"tnum","zero"}
+#unit{font:500 18px/1 var(--mono);color:var(--mut)}
+.ph{display:flex;justify-content:space-between;font:13px/1 var(--mono);color:var(--mut);margin-top:22px}
+.bar{height:2px;background:var(--line);margin:12px 0 28px;overflow:hidden;border-radius:2px}
+#prog{display:block;height:100%;background:var(--fg);transform:scaleX(0);transform-origin:left;transition:transform .3s cubic-bezier(.23,1,.32,1)}
+.row{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+#go{appearance:none;border:0;background:var(--acc);color:var(--acc-ink);font:600 16px/1 var(--sans);height:56px;padding:0 34px;border-radius:12px;cursor:pointer;transition:transform .16s cubic-bezier(.23,1,.32,1),opacity .2s;min-width:180px}
+#go:active{transform:scale(.97)}
+#go:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
+body[data-state=running] #go{background:transparent;color:var(--fg);box-shadow:inset 0 0 0 1px var(--line)}
+label{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mut);cursor:pointer;user-select:none}
+input[type=checkbox]{accent-color:var(--fg);width:16px;height:16px}
+dl{display:grid;grid-template-columns:repeat(4,1fr);margin-top:40px;border-top:1px solid var(--line)}
+dl div{padding:16px 0 0;border-right:1px solid var(--line);padding-left:14px}
+dl div:first-child{padding-left:0}
+dl div:last-child{border-right:0}
+dt{font:500 11px/1.2 var(--mono);text-transform:uppercase;letter-spacing:.07em;color:var(--mut)}
+dd{font:500 26px/1.1 var(--mono);font-variant-numeric:tabular-nums;margin-top:10px;letter-spacing:-.03em}
+dd small{font-size:12px;color:var(--mut);letter-spacing:0;margin-left:4px}
+#lg{font:600 11px/1 var(--mono);border:1px solid var(--line);border-radius:4px;padding:3px 5px;margin-left:6px;vertical-align:middle}
+#lg:empty{display:none}
+#verdict{font-size:clamp(18px,2.6vw,22px);line-height:1.4;margin-top:28px;max-width:34ch;text-wrap:pretty;min-height:1.4em}
+.cta{display:inline-flex;align-items:center;gap:8px;margin-top:22px;font-size:15px;text-decoration:none;border-bottom:1px solid var(--line);padding-bottom:3px;transition:border-color .15s}
+.cta:hover{border-color:var(--fg)}
+footer{font:12px/1.6 var(--mono);color:var(--mut);padding:24px 0 max(24px,env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+@media (max-width:560px){dl{grid-template-columns:1fr 1fr}dl div:nth-child(2){border-right:0}dl div:nth-child(3){padding-left:0}dl div:nth-child(n+3){margin-top:16px;border-top:1px solid var(--line)}#go{flex:1}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body data-state="idle">
+<div class="wrap">
+  <header>
+    <a class="mark" href="/" aria-label="Linewise home">
+      <svg width="20" height="16" viewBox="0 0 20 16" aria-hidden="true"><path d="M1 15V11M7 15V7M13 15V4M19 15V1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      linewise <span class="tag">lite</span>
+    </a>
+    <a class="lab" href="/app/">Full lab →</a>
+  </header>
+</div>
+<main class="wrap" aria-live="polite">
+  <p id="meta">Finding your connection…</p>
+  <div class="read"><span id="num">0</span><span id="unit">Mbps</span></div>
+  <div class="ph"><span id="phase">Ready</span><span>Cloudflare edge</span></div>
+  <div class="bar"><i id="prog"></i></div>
+  <div class="row">
+    <button id="go" type="button">Start test</button>
+    <label><input type="checkbox" id="light" /> Data saver · max 25 MB</label>
+  </div>
+  <dl>
+    <div><dt>Download</dt><dd><span id="d">—</span><small>Mbps</small></dd></div>
+    <div><dt>Upload</dt><dd><span id="u">—</span><small>Mbps</small></dd></div>
+    <div><dt>Ping</dt><dd><span id="p">—</span><small>ms</small></dd></div>
+    <div><dt>Under load</dt><dd><span id="l">—</span><small>ms</small><span id="lg"></span></dd></div>
+  </dl>
+  <p id="verdict"></p>
+  <a class="cta" href="/app/">Wi-Fi doctor, devices, plan advisor and ISP report card →</a>
+  <noscript><p style="margin-top:20px;color:var(--bad)">The speed test needs JavaScript.</p></noscript>
+</main>
+<div class="wrap">
+  <footer>Lite mode: one small page, no fonts or trackers. Tests run against Cloudflare’s network; results stay on your device.</footer>
+</div>
+<script is:inline set:html={js}></script>
+</body>
+</html>

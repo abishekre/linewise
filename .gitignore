@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.astro/
+.vercel/
+test-results/
+playwright-report/
+public/oui/
+public/vendor/ndt7/
+.env*

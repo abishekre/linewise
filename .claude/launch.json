@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "linewise",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["astro", "dev", "--port", "4329"],
+      "cwd": "C:\\Users\\abish\\Documents\\js\\vibecode\\claude\\linewise",
+      "port": 4329
+    }
+  ]
+}

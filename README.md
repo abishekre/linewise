@@ -1,0 +1,71 @@
+# Linewise
+
+A network Swiss Army knife. It does what fast.com does, plus the part that explains *why* your internet feels the way it does.
+
+- **Test:** download and upload speed, ping, jitter and **lag under load** (bufferbloat, graded A+–F). You get a plain-English verdict for gaming, video calls, 4K, uploads and browsing, then a "what to do" list.
+- **Plan advisor:** add your devices and what they do. It works out busiest-hour demand, adds headroom and rounds up to a plan tier you can actually buy (Indian tiers, ₹).
+- **Home network:**
+  - **Wi-Fi doctor:** paste one read-only command and get signal (dBm), band, channel, Wi-Fi standard, link rate and channel congestion with a recommended channel.
+  - **Devices & router:** paste `arp -a` and it identifies the router maker (JioFiber, Airtel, ONT vendors, TP-Link…), each device's maker (IEEE OUI), the best band for each device, a device-count vs comfortable-limit gauge, and router-specific steps.
+  - **Rooms & compare:** a room-by-room survey to find dead zones, and Wi-Fi vs mobile data vs cable side by side.
+- **ISP check:** history, % of plan speed, evening congestion, ₹ per Mbps, and a "should I switch?" verdict with confidence. It won't give a verdict on fewer than three tests.
+- **Toolbox:** latency to 12 cloud regions, "is it me or them?" checks for popular services, DNS lookup comparing Cloudflare and Google, your IP/ISP/IPv6/VPN hints, and data export/import.
+
+There are no accounts. History stays in the browser (IndexedDB).
+
+## Two layers: it loads on bad connections
+
+| Route | What it is | Weight |
+|---|---|---|
+| `/` | **Lite page**: a complete speed test in one HTML response, with inline CSS/JS and system fonts | **~8 KB gzip** (build fails above 14 KB) |
+| `/app/` | **Lab**: the full app (Astro + Svelte islands, Geist fonts) | ~70 KB JS gzip + ~50 KB fonts |
+
+The lite page registers a service worker on decent connections. That pre-caches the lab, so after one visit the lab opens offline. Results from the lite page are imported into the lab's history.
+
+## Run it
+
+```bash
+npm install
+npm run dev        # http://localhost:4321  (lite at /, lab at /app/)
+npm run build      # also generates /public/oui and /public/vendor/ndt7, then checks the lite budget
+npm run preview
+npm test           # 38 unit tests: parsers, grading, advisor, ISP verdict, insights
+npm run e2e        # 12 Playwright tests (desktop + mobile) using your installed Chrome
+```
+
+## Deploy to Vercel
+
+1. Push this folder to a GitHub repo.
+2. On vercel.com: **Add New → Project → import the repo**. Vercel detects Astro, so leave the defaults (`npm run build`, output `dist`).
+3. Or from the terminal: `npx vercel` (preview), then `npx vercel --prod`.
+
+`vercel.json` sets long-lived caching for hashed assets, a CSP and security headers. There are no serverless functions: the site is fully static, so the free tier covers it. Test traffic goes to Cloudflare and M-Lab, never to Vercel, so your bandwidth quota isn't touched.
+
+If you use your own domain, update `site` in `astro.config.mjs`.
+
+## How the measurement works
+
+- **Engine** (`src/lib/engine/speed.ts`, dependency-free, shared by both layers):
+  - Multi-stream, time-based download and upload against Cloudflare's public `__down`/`__up` endpoints, sampled every 200 ms.
+  - TCP slow-start is excluded with a warm-up window, and the test stops early once the speed is stable, which saves data.
+  - Ping uses Resource Timing minus the server's own processing time (`Server-Timing: cfSpeed*`), the same rule as Cloudflare's own client.
+  - Loaded latency is pinged *during* transfers. On HTTP/1.1 it caps streams at 4, so pings never queue behind the load and fake bufferbloat.
+- **Data saver** caps a full test at 25 MB. It turns on automatically for mobile data or the Save-Data setting.
+- **Second opinion:** M-Lab NDT7 runs on request. It shows M-Lab's open-data notice first, because M-Lab publishes the client IP.
+
+## What a website cannot do (and how Linewise handles it)
+
+Browsers deliberately block sites from scanning your LAN, reading Wi-Fi radio details, changing router settings or running traceroute. Linewise uses **read-only copy-paste commands** for those. They're parsed locally and nothing is uploaded. Windows 11 hides Wi-Fi details unless Location is on, and the app detects that and explains it.
+
+## Roadmap
+
+- **Packet loss:** needs a TURN relay (Cloudflare Realtime TURN + a tiny credentials endpoint).
+- **Share links and OG result images:** Supabase + `@vercel/og`.
+- **Opt-in crowd stats:** "your ISP in your city averages X".
+- **Port / NAT checker for gamers:** rate-limited, connects only back to the requester.
+- **Optional `npx linewise-scan` CLI:** LAN sweep plus mDNS/SSDP for exact router models and device names.
+- **Expo Android companion:** native Wi-Fi details.
+
+## Credits
+
+Speed endpoints by Cloudflare. NDT7 client by Measurement Lab (Apache-2.0). Vendor data from the IEEE registry via `oui-data`.

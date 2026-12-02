@@ -1,0 +1,28 @@
+---
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
+import '../styles/app.css';
+import App from '../components/App.svelte';
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Linewise lab</title>
+<meta name="description" content="Speed, lag under load, Wi-Fi doctor, device map, plan advisor and ISP report card." />
+<meta name="theme-color" content="#0e0f0d" media="(prefers-color-scheme: dark)" />
+<meta name="theme-color" content="#f4f3ee" media="(prefers-color-scheme: light)" />
+<link rel="icon" href="/icon.svg" type="image/svg+xml" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="preconnect" href="https://speed.cloudflare.com" crossorigin />
+<script is:inline>
+  // Apply a saved theme before first paint to avoid a flash.
+  try { const t = localStorage.getItem('lw:theme'); if (t && t !== 'system') document.documentElement.dataset.theme = t; } catch {}
+</script>
+</head>
+<body>
+  <App client:load />
+  <noscript><p style="padding:24px">The lab needs JavaScript. Try the <a href="/">lite page</a>.</p></noscript>
+</body>
+</html>

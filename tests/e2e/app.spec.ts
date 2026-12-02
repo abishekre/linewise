@@ -1,0 +1,86 @@
+import { expect, test } from '@playwright/test';
+import { mockNetwork } from './mock';
+
+test.describe('lite page', () => {
+  test('loads as a single self-contained document and is usable on Slow 3G', async ({ page, browserName }, info) => {
+    test.skip(browserName !== 'chromium', 'CDP throttling is Chromium-only');
+    await mockNetwork(page);
+    const sameOrigin: string[] = [];
+    page.on('request', (r) => {
+      const u = new URL(r.url());
+      if (u.origin === 'http://127.0.0.1:4329') sameOrigin.push(u.pathname);
+    });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Network.enable');
+    // Chrome DevTools "Slow 3G": 400 ms RTT, ~400 kbps.
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 400, downloadThroughput: (400 * 1024) / 8, uploadThroughput: (400 * 1024) / 8 });
+
+    const t0 = Date.now();
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('button', { name: 'Start test' })).toBeVisible();
+    const ready = Date.now() - t0;
+    info.annotations.push({ type: 'slow-3g-ready-ms', description: String(ready) });
+    expect(ready).toBeLessThan(3000);
+
+    // Nothing but the document itself is needed to render (no JS/CSS/font bundles).
+    expect(sameOrigin.filter((p) => p.startsWith('/_astro/'))).toEqual([]);
+  });
+
+  test('runs a test and shows a verdict', async ({ page }) => {
+    await mockNetwork(page);
+    await page.goto('/');
+    await page.getByLabel(/Data saver/).check();
+    await page.getByRole('button', { name: 'Start test' }).click();
+    await expect(page.locator('#verdict')).not.toBeEmpty({ timeout: 40_000 });
+    await expect(page.locator('#d')).not.toHaveText('—');
+    await expect(page.locator('#meta')).toContainText('BOM');
+  });
+});
+
+test.describe('lab', () => {
+  test('full test → results → history', async ({ page }) => {
+    await mockNetwork(page);
+    await page.goto('/app/');
+    await expect(page.getByRole('heading', { name: /How good is this connection/ })).toBeVisible();
+    await page.getByLabel(/Data saver/).check();
+    await page.getByRole('button', { name: /Start test/ }).click();
+    await expect(page.getByText('Verdict', { exact: true })).toBeVisible({ timeout: 40_000 });
+    await expect(page.getByRole('heading', { name: 'Lag under load' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'What to do' })).toBeVisible();
+
+    await page.goto('/app/#/isp');
+    await page.reload();
+    await expect(page.getByText(/Verdict · 1 test/)).toBeVisible();
+  });
+
+  test('plan advisor recommends a tier from a preset', async ({ page }) => {
+    await mockNetwork(page);
+    await page.goto('/app/#/plan');
+    await page.getByRole('listitem').filter({ hasText: 'Family home' }).click();
+    await expect(page.getByText('Recommended plan')).toBeVisible();
+    await expect(page.locator('.rec .v')).toHaveText(/^\d+$/);
+  });
+
+  test('Wi-Fi doctor explains the Windows location block', async ({ page }) => {
+    await mockNetwork(page);
+    await page.goto('/app/#/home/wifi');
+    await page.getByRole('radio', { name: 'Windows' }).click();
+    await page.getByLabel('Command output').fill('Network shell commands need location permission to access WLAN information.');
+    await page.getByRole('button', { name: 'Diagnose' }).click();
+    await expect(page.getByText(/turn on "Location services"/)).toBeVisible();
+  });
+
+  test('works offline after the first visit', async ({ page, context }) => {
+    await mockNetwork(page);
+    await page.goto('/app/');
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+    });
+    await page.reload(); // let the SW take control and cache assets
+    await page.waitForTimeout(500);
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByRole('heading', { name: /How good is this connection/ })).toBeVisible();
+    await expect(page.getByText("You're offline.")).toBeVisible();
+  });
+});
