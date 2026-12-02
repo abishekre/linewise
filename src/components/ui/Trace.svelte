@@ -36,13 +36,43 @@
     const f = Math.min(1, t / (dir === 'd' ? downMs : upMs));
     return PAD.l + (dir === 'd' ? 0 : half + 6) + f * (half - 6);
   }
-  const y = (v: number) => PAD.t + (1 - v / maxV) * (height - PAD.t - PAD.b);
+  // Drawn scale eases towards maxV, so a rescale glides instead of snapping in one frame.
+  let scaleMax = 0;
+  const y = (v: number) => PAD.t + (1 - v / scaleMax) * (height - PAD.t - PAD.b);
 
-  function draw() {
-    if (!canvas || !wrap) return;
+  // Samples land every 200 ms. While live, the newest segment grows towards its point over that
+  // gap, so the line advances continuously instead of in jumps.
+  const GROW = 200;
+  let arriveD = 0;
+  let arriveU = 0;
+  let nD = 0;
+  let nU = 0;
+  $effect(() => {
+    const t = performance.now();
+    if (sd.length !== nD) { if (sd.length > nD) arriveD = t; nD = sd.length; }
+    if (su.length !== nU) { if (su.length > nU) arriveU = t; nU = su.length; }
+  });
+  const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let lastFrame = 0;
+  let sizeKey = '';
+
+  /** Draws one frame. Returns true while something is still in motion. */
+  function draw(now = performance.now()): boolean {
+    if (!canvas || !wrap) return false;
     const dpr = Math.min(2, devicePixelRatio || 1);
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
+    // Resizing the backing store reallocates it; only do that when the size actually changes.
+    const key = `${width}x${height}@${dpr}`;
+    if (key !== sizeKey) {
+      sizeKey = key;
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+    }
+    const dt = lastFrame ? Math.min(64, now - lastFrame) : 16;
+    lastFrame = now;
+    if (!scaleMax || reduce) scaleMax = maxV;
+    else scaleMax += (maxV - scaleMax) * (1 - Math.exp(-dt / 180));
+    if (Math.abs(scaleMax - maxV) < maxV * 0.002) scaleMax = maxV;
+    let moving = scaleMax !== maxV;
     const c = canvas.getContext('2d')!;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, width, height);
@@ -55,7 +85,7 @@
     c.textAlign = 'right';
     c.textBaseline = 'middle';
     for (let i = 0; i <= 4; i++) {
-      const v = (maxV / 4) * i;
+      const v = (scaleMax / 4) * i;
       const yy = Math.round(y(v)) + 0.5;
       c.strokeStyle = line;
       c.lineWidth = 1;
@@ -64,7 +94,8 @@
       c.lineTo(width - PAD.r, yy);
       c.stroke();
       c.fillStyle = mut;
-      c.fillText(v >= 1000 ? `${v / 1000}G` : `${v}`, PAD.l - 8, yy);
+      const lv = Math.round(v);
+      c.fillText(lv >= 1000 ? `${+(lv / 1000).toFixed(1)}G` : `${lv}`, PAD.l - 8, yy);
     }
     // Phase divider + labels
     const mid = PAD.l + (width - PAD.l - PAD.r) / 2 + 3;
@@ -83,7 +114,15 @@
     c.textAlign = 'left';
     c.fillText('Mbps', 4, 10);
 
-    const series = (pts: Sample[], dir: 'd' | 'u', color: string) => {
+    const series = (all: Sample[], dir: 'd' | 'u', color: string) => {
+      let pts = all;
+      const f = live && !reduce ? Math.min(1, (now - (dir === 'd' ? arriveD : arriveU)) / GROW) : 1;
+      if (f < 1 && all.length >= 2) {
+        const a = all.at(-2)!;
+        const b = all.at(-1)!;
+        pts = [...all.slice(0, -1), { t: a.t + (b.t - a.t) * f, mbps: a.mbps + (b.mbps - a.mbps) * f }];
+        moving = true;
+      }
       if (pts.length < 2) return;
       // Area: faint wash under the line.
       const g = c.createLinearGradient(0, PAD.t, 0, height - PAD.b);
@@ -132,12 +171,18 @@
       c.strokeStyle = surface;
       c.stroke();
     }
+    return moving;
   }
 
   $effect(() => {
     // Track dependencies explicitly, then draw on the next frame.
     void sd; void su; void width; void maxV; void hover; void live;
-    const id = requestAnimationFrame(draw);
+    let id = 0;
+    const frame = (t: number) => {
+      // Keep animating while live (the head grows) or while the scale is still easing.
+      id = draw(t) || live ? requestAnimationFrame(frame) : 0;
+    };
+    id = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(id);
   });
 
@@ -145,7 +190,7 @@
     const ro = new ResizeObserver((e) => (width = Math.max(260, e[0].contentRect.width)));
     ro.observe(wrap);
     const mq = matchMedia('(prefers-color-scheme: dark)');
-    const redraw = () => requestAnimationFrame(draw);
+    const redraw = () => requestAnimationFrame((t) => draw(t));
     mq.addEventListener('change', redraw);
     const mo = new MutationObserver(redraw);
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });

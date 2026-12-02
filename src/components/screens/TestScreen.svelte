@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Spring } from 'svelte/motion';
   import Icon from '../ui/Icon.svelte';
   import Grade from '../ui/Grade.svelte';
   import Trace from '../ui/Trace.svelte';
@@ -7,18 +6,24 @@
   import Segmented from '../ui/Segmented.svelte';
   import { run, running, start, stop, detectedConn } from '../../lib/runner.svelte';
   import { app, save } from '../../lib/store.svelte';
-  import { bufferbloat, fmtBytes, fmtMbps, unitMbps, useCaseGrades, verdict, type Metrics } from '../../lib/analysis/grade';
+  import { bufferbloat, fmtBytes, fmtLive, fmtMbps, unitMbps, useCaseGrades, verdict, type Metrics } from '../../lib/analysis/grade';
   import { insights } from '../../lib/analysis/insights';
   import { netInfo, deviceInfo } from '../../lib/engine/meta';
   import { runMlab, type MlabResult } from '../../lib/engine/mlab';
   import type { ConnKind } from '../../lib/types';
+  import { follow } from '../../lib/motion/follow';
 
   const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const readout = new Spring(0, { stiffness: 0.09, damping: 0.55 });
+  // The sampler ticks every 200 ms; the follower glides between ticks so the number climbs
+  // steadily instead of jumping, stalling and overshooting.
+  let shown = $state(0);
+  const readout = follow((v) => (shown = v), { reduce });
+  const finalDown = $derived(run.phase === 'done' && run.record ? run.record.down : null);
   $effect(() => {
-    const target = run.phase === 'done' && run.record ? run.record.down : run.live;
-    readout.set(target, { instant: reduce });
+    readout.set(finalDown ?? run.live);
   });
+  $effect(() => () => readout.destroy());
+  const shownText = $derived(finalDown !== null && shown === finalDown ? fmtMbps(shown) : fmtLive(shown));
 
   const ni = typeof window !== 'undefined' ? netInfo() : { kind: 'unknown' as ConnKind, supported: false };
   let conn = $state<ConnKind>(app.connOverride ?? (ni.kind !== 'unknown' ? ni.kind : 'wifi'));
@@ -104,9 +109,10 @@
           {/each}
         </ol>
       </div>
-      <div class="readout" aria-live="polite" aria-atomic="true">
-        <span class="big num">{readout.current < 0.01 ? '0' : fmtMbps(readout.current)}</span>
-        <span class="unit num">{unitMbps(readout.current)}</span>
+      <!-- Announce the landed result only; a live region updating every frame floods screen readers. -->
+      <div class="readout" aria-live={running() ? 'off' : 'polite'} aria-atomic="true">
+        <span class="big num">{shownText}</span>
+        <span class="unit num">{unitMbps(shown)}</span>
       </div>
       <div class="controls row">
         {#if running()}

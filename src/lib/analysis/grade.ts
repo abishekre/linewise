@@ -132,6 +132,14 @@ export function fmtMbps(v: number | null | undefined): string {
   return v.toFixed(2);
 }
 
+/** Coarser format for the number while it is still moving: a flickering last digit reads as jitter. */
+export function fmtLive(v: number): string {
+  if (!Number.isFinite(v) || v < 0.05) return '0';
+  if (v >= 1000) return (v / 1000).toFixed(2);
+  if (v >= 10) return Math.round(v).toString();
+  return v.toFixed(1);
+}
+
 export function unitMbps(v: number | null | undefined) {
   return v != null && v >= 1000 ? 'Gbps' : 'Mbps';
 }

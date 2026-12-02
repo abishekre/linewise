@@ -1,7 +1,8 @@
 // The lite page: everything needed for a real test in one HTML response.
 // Bundled + minified by esbuild at build time and inlined, so it works on a 2G-grade link.
 import { runSpeedTest, type Phase } from '../lib/engine/speed';
-import { bufferbloat, fmtBytes, fmtMbps, unitMbps, verdict, type Metrics } from '../lib/analysis/grade';
+import { bufferbloat, fmtBytes, fmtLive, fmtMbps, unitMbps, verdict, type Metrics } from '../lib/analysis/grade';
+import { follow } from '../lib/motion/follow';
 
 const $ = (id: string) => document.getElementById(id)!;
 const num = $('num');
@@ -16,21 +17,17 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const conn = (navigator as any).connection;
 if (conn && (conn.saveData || conn.type === 'cellular' || /2g|3g/.test(conn.effectiveType ?? ''))) light.checked = true;
 
-// --- live number: spring-ish tween towards the target so it climbs instead of flickering
-let shown = 0;
-let target = 0;
-let raf = 0;
-function tick() {
-  shown += (target - shown) * (reduce ? 1 : 0.18);
-  if (Math.abs(target - shown) < 0.01) shown = target;
-  num.textContent = shown > 0 ? fmtMbps(shown) : '0';
-  unit.textContent = unitMbps(shown);
-  raf = shown !== target ? requestAnimationFrame(tick) : 0;
-}
-const setNum = (v: number) => {
-  target = v;
-  if (!raf) raf = requestAnimationFrame(tick);
-};
+// --- live number: glides between the sampler's 200 ms ticks instead of jumping and stalling.
+// While moving it shows a coarse figure; the precise one appears once it lands on the result.
+let final: number | null = null;
+const fol = follow(
+  (v) => {
+    num.textContent = final !== null && v === final ? fmtMbps(v) : fmtLive(v);
+    unit.textContent = unitMbps(v);
+  },
+  { reduce },
+);
+const setNum = (v: number) => fol.set(v);
 
 const PHASES: Record<string, [string, number]> = {
   latency: ['Measuring ping', 0.08],
@@ -72,7 +69,8 @@ go.addEventListener('click', async () => {
   go.textContent = 'Stop';
   $('verdict').textContent = '';
   for (const k of ['d', 'u', 'p', 'l']) $(k).textContent = '—';
-  setNum(0);
+  final = null;
+  fol.snap(0);
   const maxBytes = light.checked ? 25e6 : 1.2e9;
   const durDown = light.checked ? 7000 : 12000;
   const durUp = light.checked ? 6000 : 10000;
@@ -110,6 +108,7 @@ go.addEventListener('click', async () => {
       loadedDown: r.download.loaded?.median ?? null,
       loadedUp: r.upload?.loaded?.median ?? null,
     };
+    final = m.down;
     setNum(m.down);
     $('d').textContent = fmtMbps(m.down);
     $('u').textContent = fmtMbps(m.up);
