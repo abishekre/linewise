@@ -3,7 +3,8 @@
   // the "downloading" and "uploading" columns float above the idle one.
   let { idle = [], down = [], up = [] }: { idle?: number[]; down?: number[]; up?: number[] } = $props();
 
-  const W = 520;
+  let cw = $state(520);
+  const W = $derived(Math.max(260, cw));
   const H = 168;
   const PAD = { l: 40, r: 10, t: 12, b: 30 };
   const cols = $derived([
@@ -13,11 +14,11 @@
   ]);
   const maxV = $derived(nice(Math.max(40, ...idle, ...down, ...up)));
   function nice(v: number) {
-    const s = [40, 60, 100, 150, 200, 300, 500, 800, 1000, 2000, 5000];
+    const s = [40, 60, 100, 160, 200, 300, 400, 600, 800, 1000, 2000, 4000];
     return s.find((x) => x >= v * 1.05) ?? v;
   }
   const y = (v: number) => PAD.t + (1 - Math.min(v, maxV) / maxV) * (H - PAD.t - PAD.b);
-  const colW = (W - PAD.l - PAD.r) / 3;
+  const colW = $derived((W - PAD.l - PAD.r) / 3);
   const cx = (i: number) => PAD.l + colW * i + colW / 2;
   // Deterministic jitter so dots don't stack but also don't dance between renders.
   const jit = (j: number) => (((j * 2654435761) % 1000) / 1000 - 0.5) * (colW * 0.5);
@@ -25,8 +26,8 @@
   let hover = $state<{ x: number; y: number; v: number; k: string } | null>(null);
 </script>
 
-<div class="wrap">
-  <svg viewBox="0 0 {W} {H}" role="img" aria-label="Latency samples: idle median {med(idle)?.toFixed(0)} ms, while downloading {med(down)?.toFixed(0) ?? 'n/a'} ms, while uploading {med(up)?.toFixed(0) ?? 'n/a'} ms">
+<div class="wrap" bind:clientWidth={cw}>
+  <svg viewBox="0 0 {W} {H}" width={W} height={H} role="img" aria-label="Latency samples: idle median {med(idle)?.toFixed(0)} ms, while downloading {med(down)?.toFixed(0) ?? 'n/a'} ms, while uploading {med(up)?.toFixed(0) ?? 'n/a'} ms">
     {#each [0, 0.25, 0.5, 0.75, 1] as f}
       <line x1={PAD.l} x2={W - PAD.r} y1={y(maxV * f)} y2={y(maxV * f)} class="grid" />
       <text x={PAD.l - 8} y={y(maxV * f) + 4} class="axis" text-anchor="end">{Math.round(maxV * f)}</text>
@@ -63,7 +64,7 @@
 
 <style>
   .wrap { width: 100%; }
-  svg { width: 100%; height: auto; display: block; overflow: visible; }
+  svg { max-width: 100%; display: block; overflow: visible; }
   .grid { stroke: var(--line); stroke-width: 1; }
   .axis { fill: var(--mut); font: 10.5px var(--mono); letter-spacing: 0.04em; }
   .dot { stroke: var(--bg-2); stroke-width: 1.5; opacity: 0.85; }

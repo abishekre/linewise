@@ -196,5 +196,5 @@
   .track i { display: block; height: 100%; background: var(--down); border-radius: 0 3px 3px 0; transform-origin: left; transition: transform 300ms var(--ease-out); }
   .bars .num { text-align: right; }
   @media (max-width: 1100px) { .presets { grid-template-columns: repeat(3, 1fr); } .layout { grid-template-columns: minmax(0, 1fr); } .side { position: static; } }
-  @media (max-width: 600px) { .presets { grid-template-columns: 1fr 1fr; } .rec .v { font-size: 60px; } .bars li { grid-template-columns: 1fr 60px 40px; } }
+  @media (max-width: 600px) { .presets { grid-template-columns: 1fr 1fr; } .preset:last-child:nth-child(odd) { grid-column: 1 / -1; } .rec .v { font-size: 60px; } .bars li { grid-template-columns: 1fr 60px 40px; } }
 </style>

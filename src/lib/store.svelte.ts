@@ -13,6 +13,8 @@ interface Persisted {
   lan: NetDevice[];
   lanAt: number | null;
   connOverride: ConnKind | null;
+  /** the network (ASN, or IP on mixed networks) the override was given for */
+  connKey: string | null;
   theme: 'system' | 'dark' | 'light';
   stability: StabilityRecord[];
   /** result card: evidence expanded by default (remembered) */
@@ -32,6 +34,7 @@ const DEFAULTS: Persisted = {
   lan: [],
   lanAt: null,
   connOverride: null,
+  connKey: null,
   theme: 'system',
   stability: [],
   showEvidence: false,

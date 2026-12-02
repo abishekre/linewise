@@ -17,7 +17,7 @@
   let W = $state(640);
   const H = 200, P = { l: 40, r: 12, t: 14, b: 26 };
   const maxV = $derived(niceMax(Math.max(10, app.plan.down ?? 0, ...chron.map((t) => t.down))));
-  function niceMax(v: number) { const s = [10, 25, 50, 100, 150, 200, 300, 500, 1000, 1500, 2000, 5000]; return s.find((x) => x >= v * 1.1) ?? v; }
+  function niceMax(v: number) { const s = [20, 40, 60, 80, 100, 160, 200, 300, 400, 600, 800, 1000, 2000, 4000]; return s.find((x) => x >= v * 1.1) ?? v; }
   const xs = (i: number) => P.l + (chron.length <= 1 ? (W - P.l - P.r) / 2 : (i / (chron.length - 1)) * (W - P.l - P.r));
   const ys = (v: number) => P.t + (1 - v / maxV) * (H - P.t - P.b);
   let hover = $state<number | null>(null);
@@ -177,6 +177,7 @@
   header { margin-bottom: 22px; }
   .layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: stretch; margin-bottom: 16px; }
   .wide { grid-column: 1 / -1; }
+  :global(.log .del) { min-width: 36px; min-height: 36px; }
   .complain { padding-top: 4px; }
   .cpreview { white-space: pre-wrap; font: 12.5px/1.55 var(--mono); color: var(--fg-2); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r2); padding: 14px; max-height: 320px; overflow: auto; }
   .histwrap { width: 100%; min-width: 0; }

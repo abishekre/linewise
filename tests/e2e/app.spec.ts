@@ -47,6 +47,12 @@ test.describe('lab', () => {
     await page.getByRole('button', { name: /Start test/ }).click();
     await expect(page.getByRole('img', { name: /Connection score: \d+ out of 100/ })).toBeVisible({ timeout: 40_000 });
     await expect(page.getByText('In practice:')).toBeVisible();
+    // Jio runs fibre and mobile on one network, so the app can't tell: it asks once, after the test.
+    const q = page.getByRole('group', { name: 'Connection type' });
+    await expect(q).toBeVisible();
+    await q.getByRole('button', { name: /Wi-Fi/ }).click();
+    await expect(q).toBeHidden();
+    await expect(page.getByRole('button', { name: /Connection: Wi-Fi, you said/ })).toBeVisible();
     // Evidence is one tap away, not in the way.
     await expect(page.getByRole('heading', { name: 'Lag under load' })).toBeHidden();
     await page.getByRole('button', { name: /Show the evidence/ }).click();

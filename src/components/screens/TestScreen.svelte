@@ -10,7 +10,9 @@
   import GuidedCheck from '../test/GuidedCheck.svelte';
   import { PROBLEMS, type Problem } from '../../lib/analysis/guided';
   import { stab, startStability, stopStability } from '../../lib/stability.svelte';
-  import { run, running, start, stop, detectedConn, refreshMeta, net } from '../../lib/runner.svelte';
+  import { run, running, start, stop, currentConn, setConn, refreshMeta, net } from '../../lib/runner.svelte';
+  import { connLabel } from '../../lib/analysis/conntype';
+  import { guessOs } from '../../lib/engine/meta';
   import { app, save } from '../../lib/store.svelte';
   import { bufferbloat, connectionScore, extremes, levelLabel, speedMeans, fmtBytes, fmtLive, fmtMbps, unitMbps, useCaseGrades, verdict, type Metrics } from '../../lib/analysis/grade';
   import { insights } from '../../lib/analysis/insights';
@@ -107,29 +109,31 @@
   }
 
   const ni = typeof window !== 'undefined' ? netInfo() : { kind: 'unknown' as ConnKind, supported: false };
-  let conn = $state<ConnKind>(app.connOverride ?? (ni.kind !== 'unknown' ? ni.kind : 'wifi'));
-  let lastConn = conn;
+  // Connection type: detected (Android), remembered (you told us on this network), or inferred
+  // from who owns the IP. Nobody is asked up front; if we can't tell, we ask once after the test.
+  const cg = $derived(currentConn());
+  const isPhone = typeof window !== 'undefined' && ['android', 'ios'].includes(guessOs());
+  let pickConn = $state(false);
+  let pickVal = $state<ConnKind>('wifi');
+  function openPick() {
+    pickVal = cg.kind;
+    pickConn = true;
+  }
   $effect(() => {
-    if (conn !== app.connOverride) {
-      app.connOverride = conn;
-      save();
-    }
-    // Switched the selector (likely switched network too): re-identify the provider now.
-    if (conn !== lastConn) {
-      lastConn = conn;
+    if (pickConn && pickVal !== cg.kind) {
+      setConn(pickVal);
+      pickConn = false;
       refreshMeta().catch(() => {});
     }
   });
-  // Android tells us when the network type changes; follow it.
+  const confWord: Record<string, string> = { detected: 'detected', you: 'you said', likely: 'probably', guess: 'best guess' };
+  // Mobile data costs money: start in data-saver mode when we're fairly sure that's what this is.
+  let saverAuto = false;
   $effect(() => {
-    const c = (navigator as any).connection;
-    if (!c?.addEventListener) return;
-    const on = () => {
-      const k = netInfo().kind;
-      if (k !== 'unknown' && !running()) conn = k;
-    };
-    c.addEventListener('change', on);
-    return () => c.removeEventListener('change', on);
+    if (!saverAuto && cg.kind === 'cellular' && cg.confidence !== 'guess' && !running()) {
+      saverAuto = true;
+      run.dataSaver = true;
+    }
   });
   if (ni.supported && (ni as any).saveData) run.dataSaver = true;
   if (ni.kind === 'cellular') run.dataSaver = true;
@@ -167,7 +171,7 @@
   ];
   const stepIdx = $derived(run.phase === 'done' ? 3 : STEPS.findIndex((s) => s.id === run.phase));
   const phaseText = $derived(
-    run.phase === 'latency' ? 'Measuring idle latency' : run.phase === 'download' ? 'Downloading' : run.phase === 'upload' ? 'Uploading' : run.phase === 'done' ? 'Download speed' : run.phase === 'error' ? 'Test failed' : 'Ready when you are',
+    run.phase === 'latency' ? 'Measuring idle latency' : run.phase === 'download' ? 'Downloading' : run.phase === 'upload' ? 'Uploading' : run.phase === 'done' ? 'Download speed' : run.phase === 'error' ? 'Test failed' : 'Ready',
   );
 
   let mlab = $state<{ state: 'idle' | 'consent' | 'running' | 'done' | 'error'; live: number; phase: string; res: MlabResult | null }>({ state: 'idle', live: 0, phase: '', res: null });
@@ -221,8 +225,18 @@
       {/if}
     </div>
     <div class="connsel">
-      <span class="small muted">Testing over{ni.supported && ni.kind !== 'unknown' ? ' (detected)' : ''}</span>
-      <Segmented label="Connection type" bind:value={conn} options={[{ value: 'wifi', label: 'Wi-Fi' }, { value: 'cellular', label: 'Mobile data' }, { value: 'ethernet', label: 'Cable' }]} />
+      {#if pickConn}
+        <div class="row pick fade-in">
+          <Segmented label="Connection type" bind:value={pickVal} options={[{ value: 'wifi', label: 'Wi-Fi' }, { value: 'cellular', label: 'Mobile data' }, { value: 'ethernet', label: 'Cable' }]} />
+          <button class="btn ghost sm" onclick={() => (pickConn = false)}>Done</button>
+        </div>
+      {:else}
+        <button class="connchip" onclick={openPick} title={cg.why} aria-label="Connection: {connLabel[cg.kind]}, {confWord[cg.confidence]}. Change">
+          <Icon name={cg.kind === 'cellular' ? 'phone' : cg.kind === 'ethernet' ? 'network' : 'wifi'} size={16} />
+          <span><b>{connLabel[cg.kind]}</b> <span class="muted">· {confWord[cg.confidence]}</span></span>
+          <span class="chg">Change</span>
+        </button>
+      {/if}
       <span class="small muted netline" aria-live="polite">{net.loading ? 'Checking which network you are on…' : app.meta?.isp ? `Network: ${app.meta.isp}` : ''}</span>
     </div>
   </div>
@@ -327,6 +341,16 @@
   <section class="results stagger">
     {#if run.wasHidden}
       <p class="notice small" role="status"><Icon name="info" size={15} /> You switched away during the test. Browsers slow down hidden tabs, so these numbers may read low. Test again with this screen open.</p>
+    {/if}
+    {#if run.connConf === 'guess'}
+      <div class="connq fade-in" role="group" aria-label="Connection type">
+        <span class="small">{isPhone ? 'Were you on Wi-Fi or mobile data?' : 'Was this computer on Wi-Fi or a cable?'} <span class="muted">It changes the advice. We'll remember it for this network.</span></span>
+        <div class="row">
+          <button class="btn sm" onclick={() => setConn('wifi')}><Icon name="wifi" size={15} /> Wi-Fi</button>
+          {#if isPhone}<button class="btn sm" onclick={() => setConn('cellular')}><Icon name="phone" size={15} /> Mobile data</button>
+          {:else}<button class="btn sm" onclick={() => setConn('ethernet')}><Icon name="network" size={15} /> Cable</button>{/if}
+        </div>
+      </div>
     {/if}
     <div class="answer panel pad">
       <ScoreRing score={score.score} level={score.level} label="Connection score" />
@@ -469,7 +493,15 @@
 <style>
   .hero { display: flex; flex-direction: column; gap: 22px; }
   .head { align-items: flex-end; gap: 20px; }
-  .connsel { display: flex; flex-direction: column; gap: 6px; min-width: 300px; }
+  .connsel { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-width: 300px; }
+  .connchip { display: inline-flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px 0 14px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--bg-2); color: var(--fg); font: 400 14px/1 var(--sans); cursor: pointer; transition: border-color 150ms ease, transform 160ms var(--ease-out); }
+  .connchip :global(svg) { color: var(--fg-2); }
+  .connchip b { font-weight: 600; }
+  .connchip .chg { font-size: 12px; color: var(--mut); padding-left: 10px; border-left: 1px solid var(--line-2); }
+  .connchip:active { transform: scale(0.98); }
+  @media (hover: hover) and (pointer: fine) { .connchip:hover { border-color: var(--faint); } }
+  .pick { flex-wrap: nowrap; }
+  .connq { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-radius: var(--r2); border: 1px solid var(--line-2); }
   .instrument { display: grid; grid-template-columns: minmax(300px, 0.9fr) minmax(0, 1.4fr); overflow: hidden; }
   .readout-area { padding: 24px 26px 24px; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; }
   .trace-area { padding: 24px 18px 14px 8px; display: flex; align-items: flex-end; min-width: 0; }
@@ -488,7 +520,7 @@
   .err { color: var(--st-bad); display: flex; gap: 6px; align-items: center; margin-top: 14px; }
 
   .modebar { max-width: 380px; }
-  .tuned { margin-top: 8px; background: none; border: 0; padding: 0; color: var(--mut); cursor: pointer; text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+  .tuned { min-height: 32px; margin-top: 2px; background: none; border: 0; padding: 0; color: var(--mut); cursor: pointer; text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
   .tuned b { color: var(--fg-2); font-weight: 600; }
   .ask { display: flex; flex-direction: column; gap: 14px; border-color: var(--line-2); }
   .uses-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
@@ -560,12 +592,14 @@
   }
   @media (max-width: 860px) {
     .head { flex-direction: column; align-items: stretch; }
-    .connsel { min-width: 0; }
+    .connsel { min-width: 0; align-items: flex-start; }
+    .pick { flex-wrap: wrap; }
     .h1 { font-size: 23px; }
     .readout-area { padding: 18px; }
     .readout { margin: 18px 0; min-height: 96px; }
     .trace-area { padding: 18px 10px 10px 0; }
     .uses { grid-template-columns: 1fr 1fr; }
+    .use:last-child:nth-child(odd) { grid-column: 1 / -1; }
     .stats { grid-template-columns: 1fr 1fr; }
     .stats > div { border-bottom: 1px solid var(--line); }
     .stats > div:nth-child(2n) { border-right: 0; }

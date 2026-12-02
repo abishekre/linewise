@@ -162,3 +162,30 @@ describe('VPN hint', () => {
     expect(tzOffset('Europe/London')).not.toBe(330);
   });
 });
+
+import { inferConn, netKey } from '../src/lib/analysis/conntype';
+
+describe('connection type without asking', () => {
+  it('trusts the browser when it reports the type (Android Chrome)', () => {
+    expect(inferConn({ api: 'cellular', os: 'android' })).toMatchObject({ kind: 'cellular', confidence: 'detected' });
+  });
+  it('a mobile carrier IP on a phone means mobile data', () => {
+    expect(inferConn({ api: 'unknown', os: 'ios', asn: 'AS45609', isp: 'Bharti Airtel' })).toMatchObject({ kind: 'cellular', confidence: 'likely' });
+  });
+  it('a mobile carrier IP on a computer means a phone hotspot', () => {
+    const g = inferConn({ api: 'unknown', os: 'windows', asn: 'AS38266', isp: 'Vodafone Idea' });
+    expect(g.kind).toBe('cellular');
+    expect(g.why).toMatch(/hotspot/);
+  });
+  it('home broadband on a phone means Wi-Fi', () => {
+    expect(inferConn({ api: 'unknown', os: 'ios', asn: 'AS138754', isp: 'Kerala Vision Broad Band' })).toMatchObject({ kind: 'wifi', confidence: 'likely' });
+  });
+  it('is honest when it cannot tell: Jio is fibre and mobile; a computer may be on a cable', () => {
+    expect(inferConn({ api: 'unknown', os: 'android', asn: 'AS55836', isp: 'Reliance Jio' }).confidence).toBe('guess');
+    expect(inferConn({ api: 'unknown', os: 'windows', asn: 'AS138754', isp: 'Kerala Vision' }).confidence).toBe('guess');
+  });
+  it('remembers answers per network, by IP on mixed networks', () => {
+    expect(netKey('AS138754', '1.2.3.4')).toBe('AS138754');
+    expect(netKey('AS55836', '49.36.1.2')).toBe('49.36.1.2');
+  });
+});

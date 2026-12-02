@@ -16,7 +16,7 @@
     { value: '60000', label: '1 min' },
     { value: '300000', label: '5 min' },
     { value: '1800000', label: '30 min' },
-    { value: '0', label: 'Until I stop' },
+    { value: '0', label: 'No limit' },
   ];
   let dur = $state(String(stab.durationMs));
 

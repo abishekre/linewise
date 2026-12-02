@@ -1,6 +1,7 @@
 import { runSpeedTest, type Phase, type Sample, type SpeedResult } from './engine/speed';
-import { gatherMeta, netInfo } from './engine/meta';
-import { addRecord, app, uid } from './store.svelte';
+import { gatherMeta, guessOs, netInfo } from './engine/meta';
+import { inferConn, netKey, type ConnConfidence, type ConnGuess } from './analysis/conntype';
+import { addRecord, app, save, uid } from './store.svelte';
 import type { ConnKind, TestRecord } from './types';
 
 /** Live test state lives outside components so switching tabs mid-test doesn't kill the run. */
@@ -20,15 +21,14 @@ export const run = $state({
   durUp: 10000,
   /** the page was hidden mid-test: browsers throttle hidden tabs, so the numbers may read low */
   wasHidden: false,
+  /** how sure we were about the connection type when this test ran */
+  connConf: 'guess' as ConnConfidence,
 });
 
 let ctrl: AbortController | null = null;
 
 export const running = () => run.phase === 'latency' || run.phase === 'download' || run.phase === 'upload';
 
-export function detectedConn(): ConnKind {
-  return app.connOverride ?? netInfo().kind;
-}
 
 /** Which network we're on can change at any moment (Wi-Fi off, new hotspot), so it's re-checked often. */
 export const net = $state({ loading: false, at: 0 });
@@ -47,6 +47,36 @@ export function refreshMeta(): Promise<void> {
       metaInflight = null;
     });
   return metaInflight;
+}
+
+/**
+ * Best knowledge of the connection type: the browser's own report (Android Chrome), the user's
+ * answer for this network, or an inference from who owns the IP and the kind of device.
+ */
+export function currentConn(): ConnGuess {
+  void net.at; // re-evaluate whenever the network is re-identified
+  const api = typeof window !== 'undefined' ? netInfo().kind : 'unknown';
+  if (api !== 'unknown') return inferConn({ api, os: '' });
+  const key = netKey(app.meta?.asn, app.meta?.ip);
+  if (app.connOverride && key && app.connKey === key) return { kind: app.connOverride, confidence: 'you', why: 'You told us for this network' };
+  return inferConn({ api, os: typeof window !== 'undefined' ? guessOs() : 'windows', asn: app.meta?.asn, isp: app.meta?.isp });
+}
+
+export function detectedConn(): ConnKind {
+  return currentConn().kind;
+}
+
+/** The user told us. Remember it for this network and correct the test that just ran. */
+export function setConn(kind: ConnKind) {
+  app.connOverride = kind;
+  app.connKey = netKey(app.meta?.asn, app.meta?.ip);
+  if (run.record) {
+    run.record.conn = kind;
+    const h = app.history.find((x) => x.id === run.record!.id);
+    if (h) h.conn = kind;
+  }
+  run.connConf = 'you';
+  save();
 }
 
 export function stop() {
@@ -92,11 +122,13 @@ export async function start(opts: { label?: string; quick?: boolean } = {}): Pro
     });
     run.result = r;
     await Promise.race([metaP, new Promise((res) => setTimeout(res, 2000))]);
+    const cg = currentConn();
+    run.connConf = cg.confidence;
     const thin = (s: Sample[]) => s.filter((_, i) => i % 2 === 0).map((p) => ({ t: Math.round(p.t), mbps: +p.mbps.toFixed(2) }));
     const rec: TestRecord = {
       id: uid(),
       at: r.startedAt,
-      conn: detectedConn(),
+      conn: cg.kind,
       label: opts.label,
       down: r.download.mbps,
       up: r.upload?.mbps ?? null,

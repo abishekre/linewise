@@ -31,5 +31,8 @@
     white-space: nowrap;
   }
   button.on { color: var(--fg); }
+  @media (max-width: 420px) {
+    button { height: auto; min-height: 34px; padding: 6px 6px; font-size: 12.5px; line-height: 1.15; white-space: normal; text-wrap: balance; }
+  }
   button:active { transform: scale(0.97); }
 </style>

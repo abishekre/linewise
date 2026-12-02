@@ -23,7 +23,8 @@
   let maxV = $derived(niceMax(Math.max(10, ...sd.map((p) => p.mbps), ...su.map((p) => p.mbps))));
 
   function niceMax(v: number) {
-    const steps = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000];
+    // Divisible by 4, so the gridlines read 0/5/10/15/20 or 0/15/30/45/60, never 12.5 or 37.5.
+    const steps = [20, 40, 60, 80, 100, 200, 400, 600, 800, 1000, 2000, 4000, 8000, 10000];
     return steps.find((s) => s >= v * 1.08) ?? Math.ceil(v / 1000) * 1000;
   }
 

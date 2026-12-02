@@ -12,6 +12,7 @@
   type Os = 'windows' | 'macos' | 'linux';
   const g = typeof window !== 'undefined' ? guessOs() : 'windows';
   let os = $state<Os>(g === 'macos' || g === 'linux' ? g : 'windows');
+  const onPhone = g === 'android' || g === 'ios';
   let text = $state('');
   let busy = $state(false);
   let failed = $state(false);
@@ -62,6 +63,7 @@
   <section class="panel pad stack gap-3">
     <div class="stack gap-1">
       <h2 class="h2">1 · List what's on your network</h2>
+      {#if onPhone}<p class="phonenote small"><Icon name="info" size={15} /> <span>Phones can't list other devices. Do this part on a laptop or PC on the same Wi-Fi; the result is saved there.</span></p>{/if}
       <p class="small muted">Run on a computer connected to your home Wi-Fi or router. It lists devices your computer has recently seen.</p>
     </div>
     <Segmented label="Operating system" bind:value={os} options={[{ value: 'windows', label: 'Windows' }, { value: 'macos', label: 'macOS' }, { value: 'linux', label: 'Linux' }]} />
@@ -155,6 +157,8 @@
 </div>
 
 <style>
+  .phonenote { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: var(--r2); border: 1px solid var(--line-2); color: var(--fg-2); margin-top: 6px; }
+  .phonenote :global(svg) { flex: none; margin-top: 2px; }
   .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; align-items: start; }
   .sweep { display: flex; gap: 8px; align-items: center; cursor: pointer; }
   .sweep input { accent-color: var(--fg); width: 16px; height: 16px; }

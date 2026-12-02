@@ -121,6 +121,11 @@
     save();
   }
 
+  const shortIsp = (n: string) => {
+    const w = n.replace(/\b(broad ?band|internet|infocomm|communications?|telecom(munications)?|networks?|services?|limited|ltd|pvt|private)\b/gi, '').replace(/\s+/g, ' ').trim();
+    return (w || n).split(' ').slice(0, 2).join(' ');
+  };
+  const connShort = $derived(net.loading ? 'Checking…' : app.meta?.isp ? shortIsp(app.meta.isp) : app.meta?.ip ? app.meta.ip : 'Detecting…');
   const connLabel = $derived(net.loading ? 'Checking network…' : app.meta?.isp ? app.meta.isp : app.meta?.ip ? app.meta.ip : 'Detecting…');
 </script>
 
@@ -160,7 +165,7 @@
       linewise
     </a>
     <div class="row" style="gap:6px">
-      <span class="chip" class:checking={net.loading}><i class="dot" class:off={!online}></i>{online ? connLabel : 'Offline'}</span>
+      <span class="chip" class:checking={net.loading} title={app.meta?.isp ?? ''}><i class="dot" class:off={!online}></i>{online ? connShort : 'Offline'}</span>
       <button class="btn ghost sm theme" onclick={cycleTheme} aria-label="Toggle theme"><Icon name="sun" size={16} class="i-sun" /><Icon name="moon" size={16} class="i-moon" /></button>
     </div>
   </header>
@@ -215,7 +220,7 @@
 
 <style>
   .shell { min-height: 100dvh; }
-  .brand { display: inline-flex; align-items: center; gap: 10px; font: 600 15px/1 var(--mono); letter-spacing: -0.02em; text-decoration: none; }
+  .brand { min-height: 36px; display: inline-flex; align-items: center; gap: 10px; font: 600 15px/1 var(--mono); letter-spacing: -0.02em; text-decoration: none; }
 
   /* ---------- desktop rail ---------- */
   .rail {
