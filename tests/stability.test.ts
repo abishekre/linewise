@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { connectionScore, extremes, speedMeans, type Metrics } from '../src/lib/analysis/grade';
+import { extremes, speedMeans, spread, type Metrics } from '../src/lib/analysis/grade';
 import { analyzeStability, columns, diagnose, suitability, type Probe } from '../src/lib/analysis/stability';
 import { guidedVerdict } from '../src/lib/analysis/guided';
 
@@ -8,26 +8,22 @@ const fibre: Metrics = { down: 300, up: 280, idle: 8, jitter: 1.5, loadedDown: 1
 const bloated: Metrics = { down: 95, up: 9, idle: 22, jitter: 4, loadedDown: 260, loadedUp: 410 };
 const dsl: Metrics = { down: 6, up: 0.8, idle: 45, jitter: 12, loadedDown: 400, loadedUp: 700 };
 
-describe('connection score', () => {
-  it('ranks lines the way people experience them', () => {
-    const s = [fibre, mine, bloated, dsl].map((m) => connectionScore(m).score);
-    expect(s[0]).toBeGreaterThan(s[1]);
-    expect(s[1]).toBeGreaterThan(s[2]);
-    expect(s[2]).toBeGreaterThan(s[3]);
+describe('result summary', () => {
+  it('measures how much the speed moved after warm-up', () => {
+    const flat = Array.from({ length: 50 }, (_, i) => ({ t: i * 200, mbps: 50 + (i % 2) }));
+    const f = spread(flat, 1500)!;
+    expect(f.unsteady).toBe(false);
+    expect(f.lo).toBeGreaterThan(49);
+    const wild = Array.from({ length: 50 }, (_, i) => ({ t: i * 200, mbps: Math.floor(i / 5) % 2 ? 60 : 12 }));
+    const w = spread(wild, 1500)!;
+    expect(w.unsteady).toBe(true);
+    expect(w.lo).toBeLessThan(20);
+    expect(w.hi).toBeGreaterThan(50);
   });
-  it('a fast, steady 50/50 line scores "good"', () => {
-    const r = connectionScore(mine);
-    expect(r.score).toBeGreaterThanOrEqual(80);
-    expect(r.score).toBeLessThan(92);
-    expect(r.level).toBe('good');
-  });
-  it('heavy bufferbloat drags a fast line down', () => {
-    expect(connectionScore(bloated).score).toBeLessThan(70);
-  });
-  it('stays within 0–100', () => {
-    const r = connectionScore({ down: 5000, up: 5000, idle: 1, jitter: 0, loadedDown: 1, loadedUp: 1 });
-    expect(r.score).toBe(100);
-    expect(connectionScore({ down: 0.1, up: 0.01, idle: 900, jitter: 300, loadedDown: 3000, loadedUp: 3000 }).score).toBe(0);
+  it('ignores the warm-up and needs a few seconds of data', () => {
+    const ramp = [{ t: 200, mbps: 200 }, ...Array.from({ length: 40 }, (_, i) => ({ t: 1600 + i * 200, mbps: 30 }))];
+    expect(spread(ramp, 1500)!.hi).toBe(30);
+    expect(spread([{ t: 2000, mbps: 5 }], 1500)).toBeNull();
   });
   it('picks the strongest and weakest use', () => {
     const e = extremes(bloated);

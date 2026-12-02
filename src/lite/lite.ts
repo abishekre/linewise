@@ -1,7 +1,7 @@
 // The lite page: everything needed for a real test in one HTML response.
 // Bundled + minified by esbuild at build time and inlined, so it works on a 2G-grade link.
 import { runSpeedTest, type Phase } from '../lib/engine/speed';
-import { bufferbloat, connectionScore, fmtBytes, fmtLive, fmtMbps, unitMbps, verdict, type Metrics } from '../lib/analysis/grade';
+import { bufferbloat, fmtBytes, fmtLive, fmtMbps, unitMbps, verdict, type Metrics } from '../lib/analysis/grade';
 import { follow } from '../lib/motion/follow';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -116,7 +116,7 @@ go.addEventListener('click', async () => {
     const b = bufferbloat(m);
     $('l').textContent = b ? `+${Math.round(b.added)}` : '—';
     $('lg').textContent = b ? b.grade : '';
-    $('verdict').textContent = `Score ${connectionScore(m).score}/100. ${verdict(m)}`;
+    $('verdict').textContent = verdict(m);
     phaseEl.textContent = `Done · used ${fmtBytes(r.bytesUsed)}`;
     // Hand the result to the full app's history.
     try {

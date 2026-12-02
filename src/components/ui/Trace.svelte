@@ -3,6 +3,8 @@
   import { fmtMbps } from '../../lib/analysis/grade';
 
   // Oscilloscope-style tape: download fills the left half, upload the right, on one shared Mbps axis.
+  // It shows its working: the warm-up stretch that isn't counted is shaded, and once a result
+  // lands, a dashed line marks the number we report, so a spike on the chart never contradicts it.
   let {
     down = [],
     up = [],
@@ -10,12 +12,30 @@
     upMs = 10000,
     height = 180,
     live = false,
-  }: { down?: Sample[]; up?: Sample[]; downMs?: number; upMs?: number; height?: number; live?: boolean } = $props();
+    warmDown = null,
+    warmUp = null,
+    finalDown = null,
+    finalUp = null,
+  }: {
+    down?: Sample[];
+    up?: Sample[];
+    downMs?: number;
+    upMs?: number;
+    height?: number;
+    live?: boolean;
+    warmDown?: number | null;
+    warmUp?: number | null;
+    finalDown?: number | null;
+    finalUp?: number | null;
+  } = $props();
+  // Same rule as the engine: the first 1.5 s or first fifth of the window, whichever is longer.
+  const wD = $derived(warmDown ?? Math.max(1500, downMs * 0.2));
+  const wU = $derived(warmUp ?? Math.max(1500, upMs * 0.2));
 
   let canvas: HTMLCanvasElement;
   let wrap: HTMLDivElement;
   let width = $state(600);
-  let hover = $state<{ x: number; y: number; dir: 'Download' | 'Upload'; t: number; v: number } | null>(null);
+  let hover = $state<{ x: number; y: number; dir: 'Download' | 'Upload'; t: number; v: number; warm: boolean } | null>(null);
 
   const smooth = (s: Sample[]) => s.map((p, i) => ({ t: p.t, mbps: (s[Math.max(0, i - 2)].mbps + s[Math.max(0, i - 1)].mbps + p.mbps) / 3 }));
   let sd = $derived(smooth(down));
@@ -110,10 +130,51 @@
     c.textAlign = 'left';
     c.textBaseline = 'alphabetic';
     c.fillStyle = mut;
-    c.fillText('DOWNLOAD', PAD.l, height - 8);
-    c.fillText('UPLOAD', mid + 6, height - 8);
-    c.textAlign = 'left';
+    c.font = `12px ${css('--sans')}`;
+    // Axis labels carry the reported number once there is one (it matches the dashed line).
+    const lab = (name: string, v: number | null) => (!live && v != null && Number.isFinite(v) && v > 0 ? `${name} · avg ${fmtMbps(v)}` : name);
+    c.fillText(lab('Download', finalDown), PAD.l, height - 7);
+    c.fillText(lab('Upload', finalUp), mid + 6, height - 7);
+    c.font = `11px ${css('--mono')}`;
     c.fillText('Mbps', 4, 10);
+
+    // Warm-up: shaded and labelled, because it is excluded from the result.
+    const warm = (dir: 'd' | 'u', ms: number, has: boolean) => {
+      if (!has) return;
+      const x0 = x(dir, 0);
+      const x1 = x(dir, ms);
+      c.save();
+      c.globalAlpha = 0.5;
+      c.fillStyle = css('--bg-3');
+      c.fillRect(x0, PAD.t, x1 - x0, height - PAD.t - PAD.b);
+      c.restore();
+      if (x1 - x0 > 46) {
+        c.fillStyle = css('--faint');
+        c.font = `11px ${css('--sans')}`;
+        c.fillText('warm-up', x0 + 4, PAD.t + 13);
+        c.font = `11px ${css('--mono')}`;
+      }
+    };
+    warm('d', wD, down.length > 0);
+    warm('u', wU, up.length > 0);
+
+    // The reported number: dashed line across the counted stretch, labelled.
+    const final = (dir: 'd' | 'u', v: number | null, ms: number, total: number, color: string) => {
+      if (v == null || !Number.isFinite(v) || v <= 0) return;
+      const yy = Math.round(y(Math.min(v, scaleMax))) + 0.5;
+      const x0 = x(dir, ms);
+      const x1 = x(dir, total);
+      c.save();
+      c.strokeStyle = css('--fg-2');
+      c.lineWidth = 1;
+      c.setLineDash([4, 3]);
+      c.beginPath();
+      c.moveTo(x0, yy);
+      c.lineTo(x1, yy);
+      c.stroke();
+      c.restore();
+      void color;
+    };
 
     const series = (all: Sample[], dir: 'd' | 'u', color: string) => {
       let pts = all;
@@ -156,6 +217,10 @@
     };
     series(sd, 'd', css('--down'));
     series(su, 'u', css('--up'));
+    if (!live) {
+      final('d', finalDown, wD, Math.min(downMs, sd.at(-1)?.t ?? downMs), css('--down'));
+      final('u', finalUp, wU, Math.min(upMs, su.at(-1)?.t ?? upMs), css('--up'));
+    }
 
     if (hover) {
       c.strokeStyle = css('--faint');
@@ -177,7 +242,7 @@
 
   $effect(() => {
     // Track dependencies explicitly, then draw on the next frame.
-    void sd; void su; void width; void maxV; void hover; void live;
+    void sd; void su; void width; void maxV; void hover; void live; void finalDown; void finalUp; void wD; void wU;
     let id = 0;
     const frame = (t: number) => {
       // Keep animating while live (the head grows) or while the scale is still easing.
@@ -211,7 +276,7 @@
       const d = Math.abs(x(isDown ? 'd' : 'u', p.t) - px);
       if (d < bd) { bd = d; best = p; }
     }
-    hover = { x: x(isDown ? 'd' : 'u', best.t), y: y(best.mbps), dir: isDown ? 'Download' : 'Upload', t: best.t, v: best.mbps };
+    hover = { x: x(isDown ? 'd' : 'u', best.t), y: y(best.mbps), dir: isDown ? 'Download' : 'Upload', t: best.t, v: best.mbps, warm: best.t <= (isDown ? wD : wU) };
   }
 </script>
 
@@ -229,12 +294,13 @@
       <span class="sw" style="background:var({hover.dir === 'Download' ? '--down' : '--up'})"></span>
       <span>{hover.dir}</span>
       <b class="num">{fmtMbps(hover.v)} Mbps</b>
-      <span class="muted num">{(hover.t / 1000).toFixed(1)} s</span>
+      <span class="muted num">{(hover.t / 1000).toFixed(1)} s{hover.warm ? ' · warm-up, not counted' : ''}</span>
     </div>
   {/if}
   <div class="legend" aria-hidden="true">
     <span><i style="background:var(--down)"></i>Download</span>
     <span><i style="background:var(--up)"></i>Upload</span>
+    {#if !live && (finalDown != null || finalUp != null)}<span><i class="dash"></i>Average counted</span>{/if}
   </div>
 </div>
 
@@ -244,7 +310,7 @@
   .tip {
     position: absolute; pointer-events: none; z-index: 2;
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: center;
-    min-width: 140px; padding: 8px 10px; border-radius: 8px;
+    min-width: 140px; max-width: 220px; padding: 8px 10px; border-radius: 8px;
     background: var(--bg-3); border: 1px solid var(--line-2); font-size: 12px;
     box-shadow: 0 8px 24px -12px rgb(0 0 0 / 0.5);
   }
@@ -254,4 +320,6 @@
   .legend { position: absolute; top: -2px; right: 12px; display: flex; gap: 14px; font-size: 12px; color: var(--mut); }
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
   .legend i { width: 10px; height: 2px; border-radius: 2px; display: inline-block; }
+  .legend i.dash { background: repeating-linear-gradient(90deg, var(--fg-2) 0 3px, transparent 3px 5px); }
+  @media (max-width: 420px) { .legend { gap: 10px; font-size: 11px; } }
 </style>

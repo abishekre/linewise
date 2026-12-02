@@ -5,7 +5,6 @@ export const GLOSSARY = {
   ping: 'How long a tiny message takes to go and come back. Under 30 ms feels instant; over 100 ms you notice it in games and calls.',
   jitter: 'How much ping wobbles from one moment to the next. Under 5 ms is steady; over 20 ms makes calls choppy and games rubber-band.',
   load: 'How much extra delay appears while the line is busy downloading or uploading ("bufferbloat"). This is what makes calls freeze when someone else is streaming.',
-  score: 'One number from download, upload, ping, steadiness and lag under load. Lag under load counts the most, because it is what you actually feel.',
   typical: 'The middle ping of the whole check: half were faster, half slower.',
   wobble: 'Average change in ping between one check and the next (jitter).',
   noanswer: 'Requests that got no reply within 2 seconds: the browser’s view of packet loss. Above 1% you hear it in calls.',

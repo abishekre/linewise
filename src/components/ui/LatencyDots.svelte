@@ -51,7 +51,7 @@
         <line x1={cx(i) - colW * 0.32} x2={cx(i) + colW * 0.32} y1={y(m)} y2={y(m)} class="median" />
         <text x={cx(i) + colW * 0.34} y={y(m) + 4} class="mlabel">{Math.round(m)}</text>
       {/if}
-      <text x={cx(i)} y={H - 8} text-anchor="middle" class="axis">{c.key.toUpperCase()}{c.pts.length ? '' : ' · —'}</text>
+      <text x={cx(i)} y={H - 8} text-anchor="middle" class="axis cat">{c.key}{c.pts.length ? '' : ' · —'}</text>
     {/each}
     {#if hover}
       <g transform="translate({Math.min(W - 120, hover.x + 8)},{Math.max(4, hover.y - 30)})" class="tip">
@@ -70,6 +70,7 @@
   .dot { stroke: var(--bg-2); stroke-width: 1.5; opacity: 0.85; }
   .median { stroke: var(--fg); stroke-width: 2; stroke-linecap: round; }
   .mlabel { fill: var(--fg); font: 500 11px var(--mono); }
+  .axis.cat { font: 12px var(--sans); letter-spacing: 0; }
   .tip rect { fill: var(--bg-3); stroke: var(--line-2); }
   .tip text { fill: var(--fg); font: 11px var(--mono); }
 </style>

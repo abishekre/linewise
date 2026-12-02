@@ -164,30 +164,28 @@ export const logScore = (v: number, best: number, worst: number) => {
   return clamp01((lv - Math.log(worst)) / (Math.log(best) - Math.log(worst)));
 };
 
-export const SCORE_WEIGHTS = { down: 0.25, up: 0.15, ping: 0.15, jitter: 0.15, load: 0.3 } as const;
-
-export interface Score {
-  score: number;
-  level: Level;
-  parts: Record<keyof typeof SCORE_WEIGHTS, number>;
-}
-
 export function scoreLevel(score: number): Level {
   return score >= 90 ? 'great' : score >= 75 ? 'good' : score >= 55 ? 'ok' : score >= 35 ? 'poor' : 'bad';
 }
 
-export function connectionScore(m: Metrics): Score {
-  const b = bufferbloat(m);
-  const parts = {
-    down: logScore(m.down, 200, 1),
-    up: m.up == null ? logScore(m.down / 4, 100, 0.5) : logScore(m.up, 100, 0.5),
-    ping: logScore(m.idle, 15, 250),
-    jitter: logScore(m.jitter, 2, 60),
-    load: b ? logScore(Math.max(b.added, 1), 5, 400) : logScore(m.jitter * 3, 5, 400),
-  };
-  const sum = (Object.keys(SCORE_WEIGHTS) as (keyof typeof SCORE_WEIGHTS)[]).reduce((s, k) => s + SCORE_WEIGHTS[k] * parts[k], 0);
-  const score = Math.round(sum * 100);
-  return { score, level: scoreLevel(score), parts: Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, Math.round(v * 100)])) as Score['parts'] };
+/**
+ * How much the speed moved during the counted part of a test: the 10th and 90th percentile of
+ * one-second averages after warm-up. A wide spread means the single number is less certain.
+ */
+export function spread(samples: { t: number; mbps: number }[] | undefined, warmMs: number): { lo: number; hi: number; unsteady: boolean } | null {
+  if (!samples?.length) return null;
+  const buckets = new Map<number, number[]>();
+  for (const p of samples) {
+    if (p.t <= warmMs || !Number.isFinite(p.mbps)) continue;
+    const k = Math.floor(p.t / 1000);
+    (buckets.get(k) ?? buckets.set(k, []).get(k)!).push(p.mbps);
+  }
+  const w = [...buckets.values()].filter((v) => v.length).map((v) => v.reduce((x, y) => x + y, 0) / v.length).sort((x, y) => x - y);
+  if (w.length < 3) return null;
+  const q = (f: number) => w[Math.min(w.length - 1, Math.max(0, Math.round(f * (w.length - 1))))];
+  const lo = q(0.1);
+  const hi = q(0.9);
+  return { lo, hi, unsteady: hi > lo * 1.8 && hi - lo > 4 };
 }
 
 /** "Strongest" and "weakest" use for the one-line result card. */
